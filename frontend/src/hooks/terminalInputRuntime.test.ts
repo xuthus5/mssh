@@ -1,12 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createTerminalInputBatcher, resolveSessionId, subscribeToTerminalData, TERMINAL_INPUT_BATCH_DELAY_MS, TERMINAL_INPUT_BATCH_MAX_LENGTH } from '@/hooks/terminalInputRuntime'
+import {
+  createTerminalInputBatcher,
+  resolveSessionId,
+  splitTerminalInputFrames,
+  subscribeToTerminalData,
+  TERMINAL_INPUT_BATCH_DELAY_MS,
+  TERMINAL_INPUT_BATCH_MAX_LENGTH,
+  TERMINAL_INPUT_MAX_FRAME_BYTES,
+} from '@/hooks/terminalInputRuntime'
 import { TerminalCommandCapture } from '@/lib/terminalCommandCapture'
 import { readCommandHistory } from '@/lib/commandHistory'
 
 describe('terminalInputRuntime', () => {
   it('coalesces rapid input and preserves order', async () => {
     vi.useFakeTimers()
-    const send = vi.fn(() => Promise.resolve())
+    const send = vi.fn((_frame: string) => Promise.resolve())
     const batcher = createTerminalInputBatcher(send)
 
     batcher.write('a')
@@ -47,6 +55,39 @@ describe('terminalInputRuntime', () => {
 
     expect(send).toHaveBeenCalledWith('x'.repeat(TERMINAL_INPUT_BATCH_MAX_LENGTH))
     vi.useRealTimers()
+  })
+
+  it('splits frames by UTF-8 bytes without breaking multi-byte characters', () => {
+    const data = `${'前'.repeat(50_000)}😀${'a'.repeat(17)}`
+    const frames = splitTerminalInputFrames(data)
+
+    expect(frames.length).toBeGreaterThan(1)
+    expect(frames.join('')).toBe(data)
+    const encoder = new TextEncoder()
+    const decoder = new TextDecoder()
+    for (const frame of frames) {
+      expect(encoder.encode(frame).byteLength).toBeLessThanOrEqual(TERMINAL_INPUT_MAX_FRAME_BYTES)
+      expect(decoder.decode(encoder.encode(frame))).toBe(frame)
+    }
+    expect(splitTerminalInputFrames('')).toEqual([])
+  })
+
+  it('sends oversized batches as bounded, ordered frames', async () => {
+    const data = 'x'.repeat(TERMINAL_INPUT_MAX_FRAME_BYTES + 7)
+    const send = vi.fn((_frame: string) => Promise.resolve())
+    const batcher = createTerminalInputBatcher(send)
+
+    batcher.write(data)
+    expect(send).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+
+    expect(send).toHaveBeenCalledTimes(2)
+    const frames = send.mock.calls.map(([frame]) => frame)
+    expect(frames.join('')).toBe(data)
+    for (const frame of frames) {
+      expect(new TextEncoder().encode(frame).byteLength).toBeLessThanOrEqual(TERMINAL_INPUT_MAX_FRAME_BYTES)
+    }
+    batcher.dispose()
   })
 
   it('does not throw when the transport callback fails synchronously', () => {

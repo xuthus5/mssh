@@ -8,8 +8,40 @@ import type { AppState } from '@/store/appStore'
 /** Keep interactive input responsive while coalescing rapid key events. */
 export const TERMINAL_INPUT_BATCH_DELAY_MS = 8
 export const TERMINAL_INPUT_BATCH_MAX_LENGTH = 16 * 1024
+// Keep the JSON frame below the 1 MiB WebSocket limit even when every byte is
+// escaped as a six-byte JSON control sequence.
+export const TERMINAL_INPUT_MAX_FRAME_BYTES = 128 * 1024
 
 const immediateInputPattern = /[\r\n\u0003\u0004\u001a\u001b]/
+
+function utf8ByteLength(character: string): number {
+  const codePoint = character.codePointAt(0)
+  if (codePoint === undefined) return 0
+  if (codePoint <= 0x7f) return 1
+  if (codePoint <= 0x7ff) return 2
+  if (codePoint <= 0xffff) return 3
+  return 4
+}
+
+export function splitTerminalInputFrames(data: string): string[] {
+  if (!data) return []
+  const frames: string[] = []
+  let frameStart = 0
+  let frameBytes = 0
+  let index = 0
+  for (const character of data) {
+    const characterBytes = utf8ByteLength(character)
+    if (frameBytes > 0 && frameBytes + characterBytes > TERMINAL_INPUT_MAX_FRAME_BYTES) {
+      frames.push(data.slice(frameStart, index))
+      frameStart = index
+      frameBytes = 0
+    }
+    frameBytes += characterBytes
+    index += character.length
+  }
+  frames.push(data.slice(frameStart))
+  return frames
+}
 
 export interface TerminalInputBatcher {
   write(data: string): void
@@ -17,12 +49,50 @@ export interface TerminalInputBatcher {
   dispose(): void
 }
 
+type TerminalInputSend = (data: string) => void | Promise<unknown>
+
+function createSequentialInputSender(send: TerminalInputSend): (frames: string[]) => void {
+  const queue: string[] = []
+  let sending = false
+  const pump = () => {
+    if (sending) return
+    while (queue.length > 0) {
+      const frame = queue.shift()
+      if (frame === undefined) return
+      sending = true
+      let result: void | Promise<unknown>
+      try {
+        result = send(frame)
+      } catch {
+        // The caller reports failures; xterm input handlers must never throw.
+        sending = false
+        continue
+      }
+      if (result === undefined) {
+        sending = false
+        continue
+      }
+      const finish = () => {
+        sending = false
+        pump()
+      }
+      void Promise.resolve(result).then(finish, finish)
+      return
+    }
+  }
+  return (frames) => {
+    queue.push(...frames)
+    pump()
+  }
+}
+
 export function createTerminalInputBatcher(
-  send: (data: string) => void | Promise<unknown>,
+  send: TerminalInputSend,
   delayMs = TERMINAL_INPUT_BATCH_DELAY_MS,
 ): TerminalInputBatcher {
   let pending = ''
   let timer: number | null = null
+  const sendFrames = createSequentialInputSender(send)
 
   const clearTimer = () => {
     if (timer === null) return
@@ -35,11 +105,7 @@ export function createTerminalInputBatcher(
     if (!pending) return
     const data = pending
     pending = ''
-    try {
-      void Promise.resolve(send(data)).catch(() => undefined)
-    } catch {
-      // The caller owns reporting transport failures; batching must not throw from xterm's event handler.
-    }
+    sendFrames(splitTerminalInputFrames(data))
   }
 
   const write = (data: string) => {

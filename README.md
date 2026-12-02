@@ -52,6 +52,7 @@ The desktop app has an authenticated unified local IPC transport available for r
 - Command history prediction ranked by most recent execution; Shift+Tab accepts, plain Tab stays with the shell
 - Active search inside terminal output with text or regex mode
 - Playback for recorded sessions
+- SSH keepalive tolerates transient stalls and reconnects only after consecutive failures
 - Local shell terminals for machine-local workflows
 - SSH-only system monitor with versioned remote-clock snapshots, explicit collection warnings, per-interface and per-mount detail, instantaneous Linux process CPU, listening-port attribution, and Docker/Podman/containerd management with run-command copy
 

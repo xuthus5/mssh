@@ -42,6 +42,7 @@ The transport URL contains a per-process random token. The server binds only to 
 - The client reconnects with exponential backoff after an unexpected disconnect.
 - A reconnect notification causes mounted terminal panes to re-attach and release any stale output pause state.
 - Event delivery uses the same ordered writer queue as RPC responses.
+- A full event queue applies backpressure to the producer instead of dropping events or closing the WebSocket. This keeps event order intact and leaves the connection available for RPC and recovery.
 - Terminal output remains lossless through the existing terminal output flow-control and attach/recovery logic; binary terminal frames are a follow-up optimization after protocol metrics confirm JSON encoding is a bottleneck.
 
 ## Migration Boundary

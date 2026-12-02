@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -20,13 +19,12 @@ import (
 // (RPC responses and events) go through a single writer goroutine so frames are
 // delivered to the frontend in the order wails emitted them.
 type wailsWSClient struct {
-	conn       *websocket.Conn
-	writeCh    chan []byte // RPC responses; kept as writeCh for test compatibility.
-	eventCh    chan []byte
-	done       chan struct{}
-	once       sync.Once
-	eventDrops atomic.Uint32
-	inbound    chan []byte
+	conn    *websocket.Conn
+	writeCh chan []byte // RPC responses; kept as writeCh for test compatibility.
+	eventCh chan []byte
+	done    chan struct{}
+	once    sync.Once
+	inbound chan []byte
 }
 
 const (
@@ -35,7 +33,6 @@ const (
 	wsInboundQueueSize = 128
 	wsMaxConcurrentRPC = 8
 	wsMaxMessageBytes  = 1 << 20
-	wsMaxEventDrops    = 64
 	wsEnqueueTimeout   = 100 * time.Millisecond
 	wsShutdownTimeout  = 2 * time.Second
 )
@@ -66,14 +63,6 @@ func (c *wailsWSClient) enqueueEvent(payload []byte) bool {
 	case c.eventCh <- payload:
 		return true
 	case <-c.done:
-		return false
-	default:
-		if c.eventDrops.Add(1) >= wsMaxEventDrops {
-			c.close()
-			if c.conn != nil {
-				_ = c.conn.CloseNow()
-			}
-		}
 		return false
 	}
 }

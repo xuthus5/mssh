@@ -14,7 +14,7 @@ import (
 	"github.com/xuthus5/mssh/internal/ssh/testutil"
 )
 
-func TestKeepAliveRequestTimeoutClosesConnection(t *testing.T) {
+func TestKeepAliveRequestTimeoutDoesNotCloseConnection(t *testing.T) {
 	address, _, stop := testutil.NewMockServerIgnoringGlobalRequests(t)
 	t.Cleanup(stop)
 	wrapper, err := Connect(context.Background(), model.Session{
@@ -31,8 +31,30 @@ func TestKeepAliveRequestTimeoutClosesConnection(t *testing.T) {
 	assert.Less(t, time.Since(started), time.Second)
 	select {
 	case <-wrapper.Done():
-	case <-time.After(time.Second):
-		t.Fatal("SSH connection did not report closure after keep-alive timeout")
+		t.Fatal("single keep-alive timeout closed a healthy SSH connection")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestKeepAliveClosesAfterConsecutiveTimeouts(t *testing.T) {
+	address, _, stop := testutil.NewMockServerIgnoringGlobalRequests(t)
+	t.Cleanup(stop)
+	wrapper, err := Connect(context.Background(), model.Session{
+		Host: "127.0.0.1", Port: mustParsePort(address), Username: "test", KeepAlive: 3600,
+	}, nil, testutil.KnownHostsPath(t), slog.Default())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wrapper.Close() })
+
+	wrapper.keepAliveWG.Add(1)
+	go func() {
+		defer wrapper.keepAliveWG.Done()
+		wrapper.startKeepAliveWithTimeout(2*time.Millisecond, 5*time.Millisecond, slog.Default())
+	}()
+
+	select {
+	case <-wrapper.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("SSH connection remained open after consecutive keep-alive timeouts")
 	}
 }
 

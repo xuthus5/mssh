@@ -116,7 +116,7 @@ describe('useTerminal backend failures', () => {
     expect(screen.queryByText(/终端挂载失败/)).not.toBeInTheDocument()
   })
 
-  it('disconnects and reports only the first rejected write', async () => {
+  it('reports only the first rejected write without disconnecting', async () => {
     const error = new Error('write failed')
     const loggerError = vi.spyOn(logger, 'error').mockImplementation(() => {})
     backend.write.mockRejectedValue(error)
@@ -127,11 +127,13 @@ describe('useTerminal backend failures', () => {
 
     act(() => { dataHandlers[0]('first'); dataHandlers[0]('second') })
 
-    await waitFor(() => expect(useAppStore.getState().connectionStatus['term-write']).toBe('disconnected'))
+    await waitFor(() => expect(loggerError).toHaveBeenCalledTimes(1))
+    expect(useAppStore.getState().connectionStatus['term-write']).toBeUndefined()
     expect(screen.queryByText('终端渲染失败')).not.toBeInTheDocument()
     expect(useToastStore.getState().toasts).toHaveLength(0)
     expect(screen.queryByText(/终端写入失败/)).not.toBeInTheDocument()
     expect(terminalDisposes[0]).not.toHaveBeenCalled()
+    await act(async () => { await Promise.resolve() })
     expect(loggerError).toHaveBeenCalledTimes(1)
   })
 
@@ -191,16 +193,17 @@ describe('useTerminal backend failures', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('keeps a synchronous write failure outside the boundary', async () => {
+  it('keeps a synchronous write failure outside the boundary without disconnecting', async () => {
     backend.write.mockImplementationOnce(() => { throw new Error('write threw') })
-    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const loggerError = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const containerRef = createRef<HTMLDivElement>()
     containerRef.current = document.createElement('div')
     renderHook(() => useTerminal('term-write-sync', containerRef, { active: false, focusRequest: { sequence: 0 } }), { wrapper: boundary })
 
     act(() => dataHandlers[0]('input'))
 
-    await waitFor(() => expect(useAppStore.getState().connectionStatus['term-write-sync']).toBe('disconnected'))
+    await waitFor(() => expect(loggerError).toHaveBeenCalledWith('terminal write failed', expect.anything()))
+    expect(useAppStore.getState().connectionStatus['term-write-sync']).toBeUndefined()
     expect(screen.queryByText('终端渲染失败')).not.toBeInTheDocument()
   })
 

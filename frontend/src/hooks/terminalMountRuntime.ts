@@ -51,10 +51,10 @@ function cancelActivationFrame(frameRef: RefObject<number | null>) {
 }
 
 function reportWriteFailure(terminalID: string, error: unknown, refs: TerminalLifecycleRefs) {
-  refs.storeRef.current.setConnectionStatus(terminalID, 'disconnected')
   if (refs.writeFailureReportedRef.current) return
   refs.writeFailureReportedRef.current = true
-  // Pane ConnectionOverlay owns recovery UX; avoid toast + overlay double reporting.
+  // Connection state is authoritative only from backend events or attach failures.
+  // A transient write rejection must not trigger the reconnect overlay by itself.
   logger.error('terminal write failed', { terminalID, error })
 }
 

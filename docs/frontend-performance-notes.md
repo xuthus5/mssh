@@ -33,12 +33,15 @@
 
 - Rapid printable input is coalesced per terminal in an 8ms window before sending a `terminal_input` frame.
 - Enter, newline, and common control/escape bytes flush immediately; batches are capped at 16KiB.
+- Oversized input is split into UTF-8-safe frames of at most 128KiB, below the unified IPC WebSocket frame limit even after JSON escaping, and frames are sent sequentially to preserve order.
 - The batcher flushes pending input during terminal disposal so the unified IPC channel remains ordered without one RPC per character.
+- A rejected terminal write is logged once but does not change connection state; backend `session:state` events and attach failures remain authoritative for reconnect UI.
 
 ## Unified desktop IPC
 
 - The authenticated `UnifiedIPCTransport` is available behind `MSSH_ENABLE_UNIFIED_IPC=1`; the installed default keeps the official Wails transport until cross-platform soak testing completes.
 - Calls queue briefly during startup/reconnect and fail with a bounded timeout instead of silently falling back to a second protocol.
+- Event-queue saturation blocks the producer until the ordered writer drains. It never drops terminal output or closes the connection merely because the queue is full.
 
 ## File tree
 
