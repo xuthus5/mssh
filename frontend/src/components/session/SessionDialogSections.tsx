@@ -60,7 +60,7 @@ export function SessionTerminalSection({ controller }: { controller: Controller 
     <div className="flex flex-col gap-1.5">
       <label htmlFor="session-startup-command" className="text-xs font-medium text-muted-foreground">{t('登录后执行命令')}</label>
       <Textarea id="session-startup-command" aria-describedby="session-startup-command-hint" value={controller.startupCommand} onChange={(event) => controller.setStartupCommand(event.target.value)} rows={2} maxLength={4096} placeholder="cd /opt/app && ./start.sh" />
-      <span id="session-startup-command-hint" className="text-xs text-muted-foreground">{t('连接成功后自动执行，支持多行；留空则不执行。')}</span>
+      <span id="session-startup-command-hint" className="text-xs text-muted-foreground">{t('连接成功后自动执行，支持多行；连接时会先尝试关闭 Shell 的 TMOUT 空闲登出。')}</span>
     </div>
     <div className="grid grid-cols-2 gap-3">
       <div className="flex flex-col gap-1.5"><div className="flex items-center gap-1">

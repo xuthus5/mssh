@@ -71,6 +71,24 @@ func TestWriteStartupCommand(t *testing.T) {
 	require.ErrorIs(t, writeStartupCommand(&startupCommandPTY{writeErr: writeErr}, "whoami"), writeErr)
 }
 
+func TestStartupCommandWithTMOUTProtection(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		want    string
+	}{
+		{name: "empty", command: "", want: tmoutProtectionCommand},
+		{name: "line endings only", command: "\r\n\r\n", want: tmoutProtectionCommand},
+		{name: "single line", command: "cd /srv/app", want: tmoutProtectionCommand + "\ncd /srv/app"},
+		{name: "multiline", command: "cd /srv/app\r\n./run.sh", want: tmoutProtectionCommand + "\ncd /srv/app\r\n./run.sh"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, startupCommandWithTMOUTProtection(test.command))
+		})
+	}
+}
+
 func TestTerminalServiceOpenWritesStartupCommand(t *testing.T) {
 	terminal, sessionSvc, sessionID := terminalWithStartupCommand(t, "cd /srv/app && ./run.sh\r\n")
 	pty := &startupCommandPTY{}
@@ -80,7 +98,20 @@ func TestTerminalServiceOpenWritesStartupCommand(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = terminal.Close(terminalID) })
 	require.Len(t, pty.writes, 1)
-	assert.Equal(t, "cd /srv/app && ./run.sh\n", string(pty.writes[0]))
+	assert.Equal(t, tmoutProtectionCommand+"\ncd /srv/app && ./run.sh\n", string(pty.writes[0]))
+	assert.Equal(t, 1, sessionSvc.ConnectionCount())
+}
+
+func TestTerminalServiceOpenWritesTMOUTProtectionWithoutStartupCommand(t *testing.T) {
+	terminal, sessionSvc, sessionID := terminalWithStartupCommand(t, "")
+	pty := &startupCommandPTY{}
+	replaceOpenPTY(t, func() (terminalIO, error) { return pty, nil })
+
+	terminalID, err := terminal.Open(context.Background(), sessionID, 80, 24)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = terminal.Close(terminalID) })
+	require.Len(t, pty.writes, 1)
+	assert.Equal(t, tmoutProtectionCommand+"\n", string(pty.writes[0]))
 	assert.Equal(t, 1, sessionSvc.ConnectionCount())
 }
 

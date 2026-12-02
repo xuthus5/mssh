@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const tmoutProtectionCommand = "export TMOUT=0 2>/dev/null || true"
+
 func writeStartupCommand(pty terminalIO, command string) error {
 	payload := startupCommandPayload(command)
 	if payload == "" {
@@ -24,4 +26,12 @@ func startupCommandPayload(command string) string {
 		return ""
 	}
 	return command + "\n"
+}
+
+func startupCommandWithTMOUTProtection(command string) string {
+	command = strings.TrimRight(command, "\r\n")
+	if command == "" {
+		return tmoutProtectionCommand
+	}
+	return tmoutProtectionCommand + "\n" + command
 }

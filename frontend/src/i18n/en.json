@@ -197,7 +197,7 @@
   "代理用户名": "Proxy username",
   "以登录 Shell 启动": "Start as a login shell",
   "登录后执行命令": "Command after login",
-  "连接成功后自动执行，支持多行；留空则不执行。": "Runs automatically after connecting. Multiline commands are supported; leave blank to disable.",
+  "连接成功后自动执行，支持多行；连接时会先尝试关闭 Shell 的 TMOUT 空闲登出。": "Runs automatically after connecting. Multiline commands are supported; MSSH first tries to disable the shell's TMOUT idle logout.",
   "会清空会话、密钥、隧道、宏与资产归属数据。操作前将创建恢复点，审计日志和同步配置不会删除。": "This clears sessions, keys, tunnels, macros, and asset ownership. A restore point is created first; audit logs and sync settings are kept.",
   "会话": "Session",
   "会话 #${}": "Session #${}",

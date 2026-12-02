@@ -178,7 +178,7 @@ func (t *TerminalService) openTerminalSession(ctx context.Context, sessionID int
 	if err := ctx.Err(); err != nil {
 		return "", errors.Join(err, t.cleanupTerminalResources(prepared.connID, pty))
 	}
-	if err := writeStartupCommand(pty, prepared.startupCommand); err != nil {
+	if err := writeStartupCommand(pty, startupCommandWithTMOUTProtection(prepared.startupCommand)); err != nil {
 		return "", errors.Join(fmt.Errorf("write startup command: %w", err), t.cleanupTerminalResources(prepared.connID, pty))
 	}
 	registration := terminalRegistration{
