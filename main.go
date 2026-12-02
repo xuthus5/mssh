@@ -31,6 +31,7 @@ var appIcon []byte
 const (
 	windowCloseTimeout      = 2 * time.Second
 	windowClosePollInterval = 10 * time.Millisecond
+	mainWindowName          = "main"
 )
 
 func main() {
@@ -71,16 +72,17 @@ func main() {
 		gpuPolicy = resolveWebviewGpuPolicy(stored)
 	}
 	traceFrontend := logLevel == slog.LevelDebug
-	wailsApp := newWailsApplication(appInstance, logger)
+	wailsApp, mainWindowActivator := newWailsApplication(appInstance, logger)
 	if traceFrontend {
 		_ = wailsApp.Event.On("terminal:trace", newFrontendTraceHandler(logger))
 	}
 	configureWindows(wailsApp, windowConfiguration{
-		Settings:      appInstance.Setting,
-		Logger:        logger,
-		DebugEnabled:  debugEnabled,
-		TraceFrontend: traceFrontend,
-		GpuPolicy:     gpuPolicy,
+		Settings:        appInstance.Setting,
+		Logger:          logger,
+		DebugEnabled:    debugEnabled,
+		TraceFrontend:   traceFrontend,
+		GpuPolicy:       gpuPolicy,
+		MainWindowReady: mainWindowActivator.markReady,
 	})
 	configureUpdateRuntime(wailsApp, appInstance, logger)
 	wailsApp.OnShutdown(func() {
@@ -121,7 +123,7 @@ func shutdownRuntime(application runtimeShutdowner, logCloser runtimeLogCloser, 
 	}
 }
 
-func newWailsApplication(appInstance *app.App, logger *slog.Logger) *application.App {
+func newWailsApplication(appInstance *app.App, logger *slog.Logger) (*application.App, *mainWindowActivator) {
 	// Keep the unified IPC transport behind an explicit rollout flag until the
 	// installed desktop builds have completed a full protocol compatibility pass.
 	// The official Wails HTTP/ExecJS path remains the production fallback.
@@ -135,11 +137,13 @@ func newWailsApplication(appInstance *app.App, logger *slog.Logger) *application
 		}
 		transport = ipcTransport
 	}
+	mainWindowActivator := newMainWindowActivator()
 	wailsApp := application.New(application.Options{
-		Name:        "mssh",
-		Description: "A cross-platform SSH client",
-		Icon:        appIcon,
-		Logger:      newWailsSystemLogger(logger),
+		Name:           "mssh",
+		Description:    "A cross-platform SSH client",
+		Icon:           appIcon,
+		Logger:         newWailsSystemLogger(logger),
+		SingleInstance: mainWindowActivator.singleInstanceOptions(),
 		Services: []application.Service{
 			application.NewService(appInstance.Session),
 			application.NewService(appInstance.Terminal),
@@ -168,8 +172,9 @@ func newWailsApplication(appInstance *app.App, logger *slog.Logger) *application
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 	})
+	mainWindowActivator.bind(wailsApp)
 	appInstance.Key.SetFilePicker(&wailsKeyFilePicker{app: wailsApp})
-	return wailsApp
+	return wailsApp, mainWindowActivator
 }
 
 func configureUpdateRuntime(wailsApp *application.App, appInstance *app.App, logger *slog.Logger) {
@@ -193,15 +198,22 @@ func configureUpdateRuntime(wailsApp *application.App, appInstance *app.App, log
 	appInstance.About.StartAutoUpdate()
 }
 
-func showMainWindow(wailsApp *application.App) {
+func showMainWindow(wailsApp *application.App) bool {
+	if wailsApp == nil {
+		return false
+	}
 	for _, window := range wailsApp.Window.GetAll() {
-		if window.Name() != "main" {
+		if window.Name() != mainWindowName {
 			continue
 		}
 		window.Show()
+		if window.IsMinimised() {
+			window.UnMinimise()
+		}
 		window.Focus()
-		return
+		return true
 	}
+	return false
 }
 
 type wailsKeyFilePicker struct {
@@ -265,6 +277,8 @@ type windowConfiguration struct {
 	TraceFrontend bool
 	// GpuPolicy is the Linux webview hardware acceleration policy.
 	GpuPolicy application.WebviewGpuPolicy
+	// MainWindowReady runs once after the main webview runtime is ready.
+	MainWindowReady func()
 }
 
 func configureWindows(wailsApp *application.App, configuration windowConfiguration) {
@@ -275,6 +289,12 @@ func configureWindows(wailsApp *application.App, configuration windowConfigurati
 	if configuration.TraceFrontend {
 		_ = mainWindow.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 			mainWindow.ExecJS("window.__msshTrace = true")
+		})
+	}
+	if configuration.MainWindowReady != nil {
+		var once sync.Once
+		_ = mainWindow.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+			once.Do(configuration.MainWindowReady)
 		})
 	}
 	settingsController := windowing.NewSettingsWindowController(wailsApp.Window, mainWindow, wailsApp.Event.Emit)
@@ -352,7 +372,7 @@ func waitForWindowsClosed(count func() int, timeout, interval time.Duration) boo
 
 func mainWindowOptions(gpuPolicy application.WebviewGpuPolicy) application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Name:           "main",
+		Name:           mainWindowName,
 		Title:          "MSSH",
 		Width:          1280,
 		Height:         800,
