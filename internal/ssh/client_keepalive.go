@@ -9,22 +9,36 @@ import (
 )
 
 const (
+	keepAliveRequestName     = "keepalive@openssh.com"
 	keepAliveRequestTimeout  = 10 * time.Second
 	keepAliveMaxFailures     = 3
-	defaultKeepAliveInterval = 30 * time.Second
+	keepAliveMinInterval     = 5 * time.Second
+	keepAliveMaxInterval     = 24 * time.Hour
+	defaultKeepAliveInterval = 60 * time.Second
 )
 
 var errKeepAliveTimedOut = errors.New("SSH keep-alive request timed out")
 
 func (c *ClientWrapper) startManagedKeepAlive(interval time.Duration, logger *slog.Logger) {
-	if interval <= 0 {
-		interval = defaultKeepAliveInterval
-	}
+	interval = normalizeKeepAliveInterval(interval)
 	c.keepAliveWG.Add(1)
 	go func() {
 		defer c.keepAliveWG.Done()
 		c.startKeepAlive(interval, logger)
 	}()
+}
+
+func normalizeKeepAliveInterval(interval time.Duration) time.Duration {
+	if interval <= 0 {
+		return defaultKeepAliveInterval
+	}
+	if interval < keepAliveMinInterval {
+		return keepAliveMinInterval
+	}
+	if interval > keepAliveMaxInterval {
+		return keepAliveMaxInterval
+	}
+	return interval
 }
 
 func (c *ClientWrapper) startKeepAlive(interval time.Duration, logger *slog.Logger) {
@@ -133,7 +147,7 @@ func (tracker *keepAliveFailureTracker) reset() {
 
 func (tracker *keepAliveFailureTracker) recordFailure(c *ClientWrapper, logger *slog.Logger, err error) bool {
 	tracker.consecutive++
-	logger.Warn("keep-alive failed", "error", err, "failCount", tracker.consecutive)
+	logger.Warn("keep-alive failed", "request", keepAliveRequestName, "error", err, "failCount", tracker.consecutive)
 	if tracker.consecutive < keepAliveMaxFailures {
 		return false
 	}
@@ -166,7 +180,7 @@ func (c *ClientWrapper) sendKeepAliveRequest(timeout time.Duration) error {
 func (c *ClientWrapper) beginKeepAliveRequest() <-chan error {
 	result := make(chan error, 1)
 	go func() {
-		_, _, err := c.Inner.SendRequest("keepalive@mssh", true, nil)
+		_, _, err := c.Inner.SendRequest(keepAliveRequestName, true, nil)
 		result <- err
 	}()
 	return result

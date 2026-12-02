@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SessionAssetFields } from '@/components/session/SessionAssetFields'
 import type { SessionDialogProps, useSessionDialogController } from '@/components/session/useSessionDialogController'
+import { MAX_KEEP_ALIVE_SECONDS } from '@/hooks/keepAliveSettings'
 import { t } from '@/i18n'
 
 type Controller = ReturnType<typeof useSessionDialogController>
@@ -65,8 +66,8 @@ export function SessionTerminalSection({ controller }: { controller: Controller 
     <div className="grid grid-cols-2 gap-3">
       <div className="flex flex-col gap-1.5"><div className="flex items-center gap-1">
         <label htmlFor="session-keep-alive" className="text-xs font-medium text-muted-foreground">{t('保活间隔 (秒，0 使用全局默认)')}</label>
-        <Tooltip><TooltipTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label={t('会话保活说明')} />}><CircleHelp /></TooltipTrigger><TooltipContent>{t('会话保活仅维持底层 SSH 连接，不能控制服务端 Shell 的空闲自动登出策略。')}</TooltipContent></Tooltip>
-      </div><Input id="session-keep-alive" type="number" value={controller.keepAlive} onChange={(event) => controller.setKeepAlive(event.target.value)} min={0} /></div>
+        <Tooltip><TooltipTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label={t('会话保活说明')} />}><CircleHelp /></TooltipTrigger><TooltipContent>{t('会话保活仅维持底层 SSH 连接；开启 Shell 空闲保护后，连接时会尝试注入 TMOUT=0。')}</TooltipContent></Tooltip>
+      </div><Input id="session-keep-alive" type="number" value={controller.keepAlive} onChange={(event) => controller.setKeepAlive(event.target.value)} min={0} max={MAX_KEEP_ALIVE_SECONDS} /></div>
       <label className="flex flex-col gap-1.5"><span className="text-xs font-medium text-muted-foreground">{t('终端类型')}</span><LabeledSelect value={controller.termType} options={termOptions} onValueChange={controller.setTermType} /></label>
     </div>
   </div>

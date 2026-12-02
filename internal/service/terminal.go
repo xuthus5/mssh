@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -178,7 +179,7 @@ func (t *TerminalService) openTerminalSession(ctx context.Context, sessionID int
 	if err := ctx.Err(); err != nil {
 		return "", errors.Join(err, t.cleanupTerminalResources(prepared.connID, pty))
 	}
-	if err := writeStartupCommand(pty, startupCommandWithTMOUTProtection(prepared.startupCommand)); err != nil {
+	if err := t.writeTerminalStartupCommand(pty, prepared.startupCommand); err != nil {
 		return "", errors.Join(fmt.Errorf("write startup command: %w", err), t.cleanupTerminalResources(prepared.connID, pty))
 	}
 	registration := terminalRegistration{
@@ -189,6 +190,15 @@ func (t *TerminalService) openTerminalSession(ctx context.Context, sessionID int
 	}
 	t.startTerminalDirectoryIntegration(sessionID)
 	return terminalID, nil
+}
+
+func (t *TerminalService) writeTerminalStartupCommand(pty terminalIO, startupCommand string) error {
+	err := writeStartupCommand(pty, t.startupCommandWithShellProtection(startupCommand))
+	if err == nil || startupCommand != "" || !errors.Is(err, io.EOF) {
+		return err
+	}
+	t.logger.Debug("remote shell exited before shell protection command", "error", err)
+	return nil
 }
 
 func (t *TerminalService) registerTerminal(terminalID, connID string, sessionID int64, pty terminalIO) error {

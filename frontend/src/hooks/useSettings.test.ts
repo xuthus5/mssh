@@ -38,6 +38,7 @@ describe('useSettings', () => {
     await act(async () => {})
     expect(result.current.general.maxPoolSize).toBe(10)
     expect(result.current.general.defaultKeepAlive).toBe(60)
+    expect(result.current.general.shellProtection).toBe(true)
     expect(result.current.general.defaultTermType).toBe('xterm-256color')
     expect(result.current.general.uiFontFamily).toBe('Geist Variable')
     expect(result.current.general.uiFontFallbackFamily).toBe('sans-serif')
@@ -63,10 +64,11 @@ describe('useSettings', () => {
   it('saves general settings and updates state', async () => {
     const { result } = renderHook(() => useSettings())
     await act(async () => {
-      await result.current.saveGeneral({ maxPoolSize: 32, defaultKeepAlive: 120, defaultTermType: 'xterm', uiFontFamily: 'Segoe UI', uiFontFallbackFamily: 'Microsoft YaHei', uiFontSize: 16, rightClickAction: 'paste', copyOnSelect: true, scrollbackLines: 5000, autoReconnect: false, restoreTabsOnStartup: true, renderer: 'dom', historyPredict: false, autoCloseTerminalOnExit: false, localShell: '', localShellArgs: '', localShellCwd: '', localShellLogin: true, keywordHighlightEnabled: true, keywordHighlightCaseInsensitive: true, keywordHighlightRules: [{ keyword: 'Error', color: '#ff5555' }], closeButtonAction: 'exit', debug: false, webviewGpu: 'never', logDir: '', logRetentionDays: 30, proxyMode: 'system', proxyURL: '', proxyNoProxy: '', proxyUsername: '', proxyPassword: '', proxyPasswordSaved: false, clearProxyPassword: false, language: 'zh-CN' })
+      await result.current.saveGeneral({ maxPoolSize: 32, defaultKeepAlive: 120, shellProtection: false, defaultTermType: 'xterm', uiFontFamily: 'Segoe UI', uiFontFallbackFamily: 'Microsoft YaHei', uiFontSize: 16, rightClickAction: 'paste', copyOnSelect: true, scrollbackLines: 5000, autoReconnect: false, restoreTabsOnStartup: true, renderer: 'dom', historyPredict: false, autoCloseTerminalOnExit: false, localShell: '', localShellArgs: '', localShellCwd: '', localShellLogin: true, keywordHighlightEnabled: true, keywordHighlightCaseInsensitive: true, keywordHighlightRules: [{ keyword: 'Error', color: '#ff5555' }], closeButtonAction: 'exit', debug: false, webviewGpu: 'never', logDir: '', logRetentionDays: 30, proxyMode: 'system', proxyURL: '', proxyNoProxy: '', proxyUsername: '', proxyPassword: '', proxyPasswordSaved: false, clearProxyPassword: false, language: 'zh-CN' })
     })
     expect(result.current.general.maxPoolSize).toBe(32)
     expect(result.current.general.defaultKeepAlive).toBe(120)
+    expect(result.current.general.shellProtection).toBe(false)
     expect(result.current.general.defaultTermType).toBe('xterm')
     expect(result.current.general.uiFontFamily).toBe('Segoe UI')
     expect(result.current.general.uiFontFallbackFamily).toBe('Microsoft YaHei')
@@ -81,6 +83,7 @@ describe('useSettings', () => {
     expect(writtenSettings).toContainEqual(expect.objectContaining({ key: 'terminal.right_click_action', value: '"paste"' }))
     expect(writtenSettings).toContainEqual(expect.objectContaining({ key: 'terminal.copy_on_select', value: 'true' }))
     expect(writtenSettings).toContainEqual(expect.objectContaining({ key: 'terminal.scrollback_lines', value: '5000' }))
+    expect(writtenSettings).toContainEqual(expect.objectContaining({ key: 'terminal.shell_protection', value: 'false' }))
     expect(writtenSettings).toContainEqual(expect.objectContaining({ key: 'application.close_button_action', value: '"exit"' }))
     expect(useTerminalBehaviorStore.getState()).toMatchObject({ rightClickAction: 'paste', copyOnSelect: true, scrollbackLines: 5000 })
     expect(document.documentElement.style.getPropertyValue('--app-font-family')).toBe('"Segoe UI", "Microsoft YaHei", sans-serif')

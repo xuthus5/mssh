@@ -8,7 +8,7 @@ import { DEFAULT_SFTP_SETTINGS } from '@/lib/sftpSettings'
 import { CursorStyle } from '../../../bindings/github.com/xuthus5/mssh/internal/model/models'
 
 const general: GeneralSettings = {
-  maxPoolSize: 10, defaultKeepAlive: 60, defaultTermType: 'xterm-256color',
+  maxPoolSize: 10, defaultKeepAlive: 60, shellProtection: true, defaultTermType: 'xterm-256color',
   uiFontFamily: 'sans-serif', uiFontFallbackFamily: 'sans-serif', uiFontSize: 14,
   rightClickAction: 'menu', copyOnSelect: false, scrollbackLines: 10000, autoReconnect: false,
   restoreTabsOnStartup: true, renderer: 'dom', historyPredict: false, autoCloseTerminalOnExit: false,

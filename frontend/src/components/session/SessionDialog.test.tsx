@@ -155,7 +155,7 @@ describe('SessionDialog', () => {
     await user.click(screen.getByRole('button', { name: '终端选项' }))
     await user.hover(screen.getByRole('button', { name: '会话保活说明' }))
 
-    expect(await screen.findByText('会话保活仅维持底层 SSH 连接，不能控制服务端 Shell 的空闲自动登出策略。')).toBeInTheDocument()
+    expect(await screen.findByText('会话保活仅维持底层 SSH 连接；开启 Shell 空闲保护后，连接时会尝试注入 TMOUT=0。')).toBeInTheDocument()
   })
 
   it('closes dialog when close button clicked', async () => {

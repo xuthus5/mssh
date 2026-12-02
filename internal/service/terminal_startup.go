@@ -1,11 +1,14 @@
 package service
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 )
 
 const tmoutProtectionCommand = "export TMOUT=0 2>/dev/null || true"
+
+const terminalShellProtectionSettingKey = "terminal.shell_protection"
 
 func writeStartupCommand(pty terminalIO, command string) error {
 	payload := startupCommandPayload(command)
@@ -34,4 +37,26 @@ func startupCommandWithTMOUTProtection(command string) string {
 		return tmoutProtectionCommand
 	}
 	return tmoutProtectionCommand + "\n" + command
+}
+
+func (t *TerminalService) startupCommandWithShellProtection(command string) string {
+	if terminalShellProtectionEnabled(t.sessionDB()) {
+		return startupCommandWithTMOUTProtection(command)
+	}
+	return command
+}
+
+func (t *TerminalService) sessionDB() *sql.DB {
+	if t == nil || t.sessionSvc == nil {
+		return nil
+	}
+	return t.sessionSvc.db
+}
+
+func terminalShellProtectionEnabled(db *sql.DB) bool {
+	if db == nil {
+		return true
+	}
+	enabled, ok := readSettingBool(db, terminalShellProtectionSettingKey)
+	return !ok || enabled
 }

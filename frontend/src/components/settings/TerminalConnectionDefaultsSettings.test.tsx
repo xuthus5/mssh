@@ -14,9 +14,11 @@ describe('TerminalConnectionDefaultsSettingsSection', () => {
       <TerminalConnectionDefaultsSettingsSection
         maxPoolSize="10"
         defaultKeepAlive="60"
+        shellProtection
         defaultTermType="xterm-256color"
         onMaxPoolSizeChange={onMaxPoolSizeChange}
         onDefaultKeepAliveChange={onDefaultKeepAliveChange}
+        onShellProtectionChange={() => undefined}
         onDefaultTermTypeChange={onDefaultTermTypeChange}
       />,
     )
@@ -26,6 +28,7 @@ describe('TerminalConnectionDefaultsSettingsSection', () => {
     await user.type(screen.getByRole('spinbutton', { name: '最大终端池大小' }), '16')
     await user.clear(screen.getByRole('spinbutton', { name: '默认保活间隔 (秒)' }))
     await user.type(screen.getByRole('spinbutton', { name: '默认保活间隔 (秒)' }), '90')
+    expect(screen.getByRole('switch', { name: 'Shell 空闲保护' })).toBeChecked()
     await user.click(screen.getByRole('combobox', { name: '默认终端类型' }))
     await user.click(await screen.findByRole('option', { name: 'xterm' }))
 

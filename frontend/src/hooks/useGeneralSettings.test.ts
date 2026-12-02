@@ -12,7 +12,7 @@ function setting(key: string, value: unknown) {
 }
 
 const savedGeneral = {
-  maxPoolSize: 24, defaultKeepAlive: 90, defaultTermType: 'xterm',
+  maxPoolSize: 24, defaultKeepAlive: 90, shellProtection: true, defaultTermType: 'xterm',
   uiFontFamily: 'Arial', uiFontFallbackFamily: 'Segoe UI', uiFontSize: 18,
   rightClickAction: 'paste' as const, copyOnSelect: true, scrollbackLines: 10000, autoReconnect: false, restoreTabsOnStartup: true, renderer: 'dom' as const,
   historyPredict: false, autoCloseTerminalOnExit: false,

@@ -6,6 +6,7 @@ import type { GeneralSettings } from '@/hooks/useGeneralSettings'
 const initialSettings: GeneralSettings = {
   maxPoolSize: 10,
   defaultKeepAlive: 60,
+  shellProtection: true,
   defaultTermType: 'xterm-256color',
   uiFontFamily: 'Old Font',
   uiFontFallbackFamily: 'sans-serif',

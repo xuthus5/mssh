@@ -11,6 +11,7 @@ import { CursorStyle, GistOAuthStatus, type GistOAuthResult, type GistOAuthStart
 const general: GeneralSettings = {
   maxPoolSize: 10,
   defaultKeepAlive: 60,
+  shellProtection: true,
   defaultTermType: 'xterm-256color',
   uiFontFamily: 'Arial',
   uiFontFallbackFamily: 'Segoe UI',
@@ -196,6 +197,7 @@ describe('SettingsView', () => {
     await user.click(screen.getByRole('tab', { name: '终端' }))
     fireEvent.change(screen.getByRole('spinbutton', { name: '最大终端池大小' }), { target: { value: '24' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: '默认保活间隔 (秒)' }), { target: { value: '120' } })
+    await user.click(screen.getByRole('switch', { name: 'Shell 空闲保护' }))
     await user.click(screen.getByRole('combobox', { name: '默认终端类型' }))
     await user.click(await screen.findByRole('option', { name: 'xterm' }))
     await flushAutoSave()
@@ -203,6 +205,7 @@ describe('SettingsView', () => {
     expect(props.onSaveGeneral).toHaveBeenCalledWith(expect.objectContaining({
       maxPoolSize: 24,
       defaultKeepAlive: 120,
+      shellProtection: false,
       defaultTermType: 'xterm',
     }), { scope: 'terminal' })
   })

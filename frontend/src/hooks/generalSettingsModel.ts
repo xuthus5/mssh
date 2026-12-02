@@ -23,12 +23,13 @@ import {
   type KeywordHighlightSettings,
 } from '@/store/terminalKeywordHighlightStore'
 import { SettingService, TerminalService } from '@/lib/wails'
+import { DEFAULT_KEEP_ALIVE_SECONDS, normalizeKeepAliveSeconds } from '@/hooks/keepAliveSettings'
+import { DEFAULT_SHELL_PROTECTION, normalizeShellProtection, SHELL_PROTECTION_SETTING_KEY } from '@/hooks/shellProtectionSettings'
 import { LANGUAGE_SETTING_KEY, type AppLanguage, useLanguageStore } from '@/i18n'
 import { logger } from '@/lib/logger'
 import { Events } from '@wailsio/runtime'
-
 export const generalSettingKeys = [
-  'terminal.max_pool_size', 'terminal.default_keep_alive', 'terminal.default_term_type',
+  'terminal.max_pool_size', 'terminal.default_keep_alive', SHELL_PROTECTION_SETTING_KEY, 'terminal.default_term_type',
   'terminal.right_click_action', 'terminal.copy_on_select', 'terminal.scrollback_lines', 'terminal.auto_reconnect', 'terminal.restore_tabs_on_startup', 'terminal.renderer', 'terminal.history_predict', 'terminal.auto_close_terminal_on_exit', 'terminal.local_shell', 'terminal.local_shell_args', 'terminal.local_shell_cwd', 'terminal.local_shell_login', 'terminal.keyword_highlight', 'appearance.ui_font_family',
   'appearance.ui_font_fallback_family', 'appearance.ui_font_size',
   'application.close_button_action', 'application.log_dir', 'application.log_retention_days',
@@ -50,6 +51,7 @@ export type WebviewGpu = 'never' | 'always'
 export interface GeneralSettings {
   maxPoolSize: number
   defaultKeepAlive: number
+  shellProtection: boolean
   defaultTermType: string
   uiFontFamily: string
   uiFontFallbackFamily: string
@@ -84,16 +86,11 @@ export interface GeneralSettings {
   language: AppLanguage
 }
 
-export interface GeneralPreview {
-  uiFontFamily?: string
-  uiFontFallbackFamily?: string
-  uiFontSize?: number
-}
-
+export interface GeneralPreview { uiFontFamily?: string; uiFontFallbackFamily?: string; uiFontSize?: number }
 export interface EventEnvelope<T> { data?: T }
 
 export const defaultGeneralSettings: GeneralSettings = {
-  maxPoolSize: DEFAULT_TERMINAL_POOL_SIZE, defaultKeepAlive: 60, defaultTermType: 'xterm-256color',
+  maxPoolSize: DEFAULT_TERMINAL_POOL_SIZE, defaultKeepAlive: DEFAULT_KEEP_ALIVE_SECONDS, shellProtection: DEFAULT_SHELL_PROTECTION, defaultTermType: 'xterm-256color',
   uiFontFamily: DEFAULT_UI_FONT_FAMILY, uiFontFallbackFamily: DEFAULT_UI_FONT_FALLBACK_FAMILY,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   rightClickAction: 'menu', copyOnSelect: false, scrollbackLines: DEFAULT_TERMINAL_SCROLLBACK_LINES, autoReconnect: false, restoreTabsOnStartup: true, renderer: DEFAULT_TERMINAL_RENDERER, historyPredict: false, autoCloseTerminalOnExit: false, localShell: '', localShellArgs: '', localShellCwd: '', localShellLogin: true,
@@ -173,6 +170,8 @@ export function normalizeGeneral(settings: GeneralSettings): GeneralSettings {
   return {
     ...settings,
     maxPoolSize: normalizeMaxPoolSize(settings.maxPoolSize),
+    defaultKeepAlive: normalizeKeepAliveSeconds(settings.defaultKeepAlive),
+    shellProtection: normalizeShellProtection(settings.shellProtection),
     uiFontFamily,
     uiFontFallbackFamily: normalizeUIFontFallbackFamily(settings.uiFontFallbackFamily, uiFontFamily),
     uiFontSize: clampUIFontSize(settings.uiFontSize),
@@ -213,7 +212,8 @@ export function parseGeneral(settings: { [_ in string]?: Setting }): GeneralSett
   const uiFontFamily = normalizeUIFontFamily(settingValue(settings, 'appearance.ui_font_family', DEFAULT_UI_FONT_FAMILY))
   return normalizeGeneral({
     maxPoolSize: settingValue(settings, 'terminal.max_pool_size', DEFAULT_TERMINAL_POOL_SIZE),
-    defaultKeepAlive: settingValue(settings, 'terminal.default_keep_alive', 60),
+    defaultKeepAlive: settingValue(settings, 'terminal.default_keep_alive', DEFAULT_KEEP_ALIVE_SECONDS),
+    shellProtection: settingValue(settings, SHELL_PROTECTION_SETTING_KEY, DEFAULT_SHELL_PROTECTION),
     defaultTermType: settingValue(settings, 'terminal.default_term_type', 'xterm-256color'),
     rightClickAction: settingValue(settings, 'terminal.right_click_action', 'menu'),
     copyOnSelect: settingValue(settings, 'terminal.copy_on_select', false),
@@ -274,7 +274,7 @@ export async function loadPersistedGeneral() {
 export async function persistGeneral(settings: GeneralSettings) {
   const normalized = normalizeGeneral(settings)
   await SettingService.SetMany([
-    settingEntry('terminal.max_pool_size', normalized.maxPoolSize), settingEntry('terminal.default_keep_alive', normalized.defaultKeepAlive),
+    settingEntry('terminal.max_pool_size', normalized.maxPoolSize), settingEntry('terminal.default_keep_alive', normalized.defaultKeepAlive), settingEntry(SHELL_PROTECTION_SETTING_KEY, normalized.shellProtection),
     settingEntry('terminal.default_term_type', normalized.defaultTermType), settingEntry('terminal.right_click_action', normalized.rightClickAction),
     settingEntry('terminal.copy_on_select', normalized.copyOnSelect), settingEntry('terminal.scrollback_lines', normalized.scrollbackLines), settingEntry('terminal.auto_reconnect', normalized.autoReconnect), settingEntry('terminal.restore_tabs_on_startup', normalized.restoreTabsOnStartup), settingEntry('terminal.renderer', normalized.renderer), settingEntry('terminal.history_predict', normalized.historyPredict), settingEntry('terminal.auto_close_terminal_on_exit', normalized.autoCloseTerminalOnExit), settingEntry('terminal.local_shell', normalized.localShell), settingEntry('terminal.local_shell_args', normalized.localShellArgs), settingEntry('terminal.local_shell_cwd', normalized.localShellCwd), settingEntry('terminal.local_shell_login', normalized.localShellLogin), settingEntry('terminal.keyword_highlight', { enabled: normalized.keywordHighlightEnabled, caseInsensitive: normalized.keywordHighlightCaseInsensitive, rules: normalized.keywordHighlightRules }), settingEntry('appearance.ui_font_family', normalized.uiFontFamily),
     settingEntry('appearance.ui_font_fallback_family', normalized.uiFontFallbackFamily), settingEntry('appearance.ui_font_size', normalized.uiFontSize),

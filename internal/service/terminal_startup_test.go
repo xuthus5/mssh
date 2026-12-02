@@ -12,6 +12,7 @@ import (
 	"github.com/xuthus5/mssh/internal/service/testutil"
 	ssh "github.com/xuthus5/mssh/internal/ssh"
 	sshtestutil "github.com/xuthus5/mssh/internal/ssh/testutil"
+	"github.com/xuthus5/mssh/internal/store"
 )
 
 type startupCommandPTY struct {
@@ -89,6 +90,26 @@ func TestStartupCommandWithTMOUTProtection(t *testing.T) {
 	}
 }
 
+func TestTerminalShellProtectionEnabled(t *testing.T) {
+	assert.True(t, terminalShellProtectionEnabled(nil))
+
+	db := testutil.NewTestDB(t)
+	assert.True(t, terminalShellProtectionEnabled(db))
+
+	setShellProtection := func(value string, valueType string) {
+		t.Helper()
+		require.NoError(t, store.SetSettings(db, []model.Setting{{
+			Key: terminalShellProtectionSettingKey, Namespace: "terminal", Value: value, ValueType: valueType, Version: 1,
+		}}))
+	}
+	setShellProtection(`false`, "boolean")
+	assert.False(t, terminalShellProtectionEnabled(db))
+	setShellProtection(`true`, "boolean")
+	assert.True(t, terminalShellProtectionEnabled(db))
+	setShellProtection(`"invalid"`, "string")
+	assert.True(t, terminalShellProtectionEnabled(db))
+}
+
 func TestTerminalServiceOpenWritesStartupCommand(t *testing.T) {
 	terminal, sessionSvc, sessionID := terminalWithStartupCommand(t, "cd /srv/app && ./run.sh\r\n")
 	pty := &startupCommandPTY{}
@@ -113,6 +134,25 @@ func TestTerminalServiceOpenWritesTMOUTProtectionWithoutStartupCommand(t *testin
 	require.Len(t, pty.writes, 1)
 	assert.Equal(t, tmoutProtectionCommand+"\n", string(pty.writes[0]))
 	assert.Equal(t, 1, sessionSvc.ConnectionCount())
+}
+
+func TestTerminalServiceOpenRespectsShellProtectionSetting(t *testing.T) {
+	terminal, sessionSvc, sessionID := terminalWithStartupCommand(t, "cd /srv/app")
+	require.NoError(t, store.SetSettings(sessionSvc.db, []model.Setting{{
+		Key: terminalShellProtectionSettingKey, Namespace: "terminal", Value: `false`, ValueType: "boolean", Version: 1,
+	}}))
+	pty := &startupCommandPTY{}
+	replaceOpenPTY(t, func() (terminalIO, error) { return pty, nil })
+
+	terminalID, err := terminal.Open(context.Background(), sessionID, 80, 24)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = terminal.Close(terminalID) })
+	require.Len(t, pty.writes, 1)
+	assert.Equal(t, "cd /srv/app\n", string(pty.writes[0]))
+
+	persisted, err := store.GetSession(sessionSvc.db, sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, "cd /srv/app", persisted.StartupCommand)
 }
 
 func TestTerminalServiceOpenCleansUpWhenStartupCommandFails(t *testing.T) {

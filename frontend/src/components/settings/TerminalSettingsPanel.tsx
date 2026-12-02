@@ -12,6 +12,7 @@ import { useDraftSync } from '@/hooks/useDraftSync'
 import { useLocalShellCandidates } from '@/hooks/useLocalShellCandidates'
 import { DEFAULT_KEYWORD_HIGHLIGHT_SETTINGS } from '@/store/terminalKeywordHighlightStore'
 import { DEFAULT_TERMINAL_POOL_SIZE } from '@/hooks/generalSettingsModel'
+import { DEFAULT_KEEP_ALIVE_SECONDS } from '@/hooks/keepAliveSettings'
 import type { GeneralSettings, GeneralSettingsSaveOptions } from '@/hooks/useSettings'
 import type { ColorMode } from '@/lib/effectiveTerminalTheme'
 import type {
@@ -28,6 +29,7 @@ import { t } from '@/i18n'
 interface TerminalDraft {
   maxPoolSize: string
   defaultKeepAlive: string
+  shellProtection: boolean
   defaultTermType: string
   rightClickAction: GeneralSettings['rightClickAction']
   copyOnSelect: boolean
@@ -72,6 +74,7 @@ function createDraft(general: GeneralSettings): TerminalDraft {
   return {
     maxPoolSize: String(general.maxPoolSize),
     defaultKeepAlive: String(general.defaultKeepAlive),
+    shellProtection: general.shellProtection,
     defaultTermType: general.defaultTermType,
     rightClickAction: general.rightClickAction,
     copyOnSelect: general.copyOnSelect,
@@ -96,7 +99,8 @@ function buildSavePayload(general: GeneralSettings, draft: TerminalDraft): Gener
   return {
     ...general,
     maxPoolSize: parseInt(draft.maxPoolSize, 10) || DEFAULT_TERMINAL_POOL_SIZE,
-    defaultKeepAlive: parseInt(draft.defaultKeepAlive, 10) || 60,
+    defaultKeepAlive: parseInt(draft.defaultKeepAlive, 10) || DEFAULT_KEEP_ALIVE_SECONDS,
+    shellProtection: draft.shellProtection,
     defaultTermType: draft.defaultTermType,
     rightClickAction: draft.rightClickAction,
     copyOnSelect: draft.copyOnSelect,
@@ -157,7 +161,7 @@ function SettingsErrors({ loadError = '', onReloadSettings, themeLoadError = '',
 function TerminalPreferenceSections({ model }: { model: TerminalModel }) {
   const { draft, update } = model
   const shellCandidates = useLocalShellCandidates()
-  return <div className="space-y-6"><TerminalConnectionDefaultsSettingsSection maxPoolSize={draft.maxPoolSize} defaultKeepAlive={draft.defaultKeepAlive} defaultTermType={draft.defaultTermType} onMaxPoolSizeChange={(value) => update('maxPoolSize', value)} onDefaultKeepAliveChange={(value) => update('defaultKeepAlive', value)} onDefaultTermTypeChange={(value) => update('defaultTermType', value)} /><TerminalBehaviorSettingsSection rightClickAction={draft.rightClickAction} copyOnSelect={draft.copyOnSelect} scrollbackLines={draft.scrollbackLines} autoReconnect={draft.autoReconnect} restoreTabsOnStartup={draft.restoreTabsOnStartup} historyPredict={draft.historyPredict} autoCloseTerminalOnExit={draft.autoCloseTerminalOnExit} onRightClickActionChange={(value) => update('rightClickAction', value)} onCopyOnSelectChange={(value) => update('copyOnSelect', value)} onScrollbackLinesChange={(value) => update('scrollbackLines', value > 0 ? String(value) : '')} onAutoReconnectChange={(value) => update('autoReconnect', value)} onRestoreTabsOnStartupChange={(value) => update('restoreTabsOnStartup', value)} onHistoryPredictChange={(value) => update('historyPredict', value)} onAutoCloseTerminalOnExitChange={(value) => update('autoCloseTerminalOnExit', value)} /><TerminalRendererSettingsSection renderer={draft.renderer} webviewGpu={draft.webviewGpu} onRendererChange={(value) => update('renderer', value)} onWebviewGpuChange={(value) => update('webviewGpu', value)} /><TerminalLocalShellSettingsSection shell={draft.localShell} args={draft.localShellArgs} cwd={draft.localShellCwd} login={draft.localShellLogin} candidates={shellCandidates} onShellChange={(value) => update('localShell', value)} onArgsChange={(value) => update('localShellArgs', value)} onCwdChange={(value) => update('localShellCwd', value)} onLoginChange={(value) => update('localShellLogin', value)} /><TerminalKeywordHighlightSettingsSection enabled={draft.keywordHighlightEnabled} caseInsensitive={draft.keywordHighlightCaseInsensitive} rules={draft.keywordHighlightRules} onEnabledChange={(value) => update('keywordHighlightEnabled', value)} onCaseInsensitiveChange={(value) => update('keywordHighlightCaseInsensitive', value)} onRulesChange={(value) => update('keywordHighlightRules', value)} onReset={() => update('keywordHighlightRules', DEFAULT_KEYWORD_HIGHLIGHT_SETTINGS.rules)} /></div>
+  return <div className="space-y-6"><TerminalConnectionDefaultsSettingsSection maxPoolSize={draft.maxPoolSize} defaultKeepAlive={draft.defaultKeepAlive} shellProtection={draft.shellProtection} defaultTermType={draft.defaultTermType} onMaxPoolSizeChange={(value) => update('maxPoolSize', value)} onDefaultKeepAliveChange={(value) => update('defaultKeepAlive', value)} onShellProtectionChange={(value) => update('shellProtection', value)} onDefaultTermTypeChange={(value) => update('defaultTermType', value)} /><TerminalBehaviorSettingsSection rightClickAction={draft.rightClickAction} copyOnSelect={draft.copyOnSelect} scrollbackLines={draft.scrollbackLines} autoReconnect={draft.autoReconnect} restoreTabsOnStartup={draft.restoreTabsOnStartup} historyPredict={draft.historyPredict} autoCloseTerminalOnExit={draft.autoCloseTerminalOnExit} onRightClickActionChange={(value) => update('rightClickAction', value)} onCopyOnSelectChange={(value) => update('copyOnSelect', value)} onScrollbackLinesChange={(value) => update('scrollbackLines', value > 0 ? String(value) : '')} onAutoReconnectChange={(value) => update('autoReconnect', value)} onRestoreTabsOnStartupChange={(value) => update('restoreTabsOnStartup', value)} onHistoryPredictChange={(value) => update('historyPredict', value)} onAutoCloseTerminalOnExitChange={(value) => update('autoCloseTerminalOnExit', value)} /><TerminalRendererSettingsSection renderer={draft.renderer} webviewGpu={draft.webviewGpu} onRendererChange={(value) => update('renderer', value)} onWebviewGpuChange={(value) => update('webviewGpu', value)} /><TerminalLocalShellSettingsSection shell={draft.localShell} args={draft.localShellArgs} cwd={draft.localShellCwd} login={draft.localShellLogin} candidates={shellCandidates} onShellChange={(value) => update('localShell', value)} onArgsChange={(value) => update('localShellArgs', value)} onCwdChange={(value) => update('localShellCwd', value)} onLoginChange={(value) => update('localShellLogin', value)} /><TerminalKeywordHighlightSettingsSection enabled={draft.keywordHighlightEnabled} caseInsensitive={draft.keywordHighlightCaseInsensitive} rules={draft.keywordHighlightRules} onEnabledChange={(value) => update('keywordHighlightEnabled', value)} onCaseInsensitiveChange={(value) => update('keywordHighlightCaseInsensitive', value)} onRulesChange={(value) => update('keywordHighlightRules', value)} onReset={() => update('keywordHighlightRules', DEFAULT_KEYWORD_HIGHLIGHT_SETTINGS.rules)} /></div>
 }
 
 function ThemeSections(props: Pick<Props, 'themeProfiles' | 'themeAssignments' | 'terminalGlobalStyle' | 'colorMode' | 'onSaveThemeConfiguration' | 'onResetBuiltinThemes' | 'onImportThemes' | 'onCreateThemeProfile' | 'onUpdateThemeProfile' | 'onDeleteThemeProfile' | 'onDeleteThemeDefinition'>) {

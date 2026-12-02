@@ -74,6 +74,7 @@ function mergeTerminalScope(current: GeneralSettings, next: GeneralSettings): Ge
     ...current,
     maxPoolSize: next.maxPoolSize,
     defaultKeepAlive: next.defaultKeepAlive,
+    shellProtection: next.shellProtection,
     defaultTermType: next.defaultTermType,
     rightClickAction: next.rightClickAction,
     copyOnSelect: next.copyOnSelect,

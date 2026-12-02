@@ -52,8 +52,8 @@ The desktop app has an authenticated unified local IPC transport available for r
 - Command history prediction ranked by most recent execution; Shift+Tab accepts, plain Tab stays with the shell
 - Active search inside terminal output with text or regex mode
 - Playback for recorded sessions
-- SSH keepalive tolerates transient stalls and reconnects only after consecutive failures
-- Session startup attempts to disable shell TMOUT idle logout with a built-in `export TMOUT=0` prefix
+- OpenSSH-compatible SSH keepalive with a 60-second default, 5-second minimum interval, and reconnect only after consecutive failures
+- Optional shell idle protection attempts to disable remote `TMOUT` logout with an automatic `export TMOUT=0` injection; it is not stored in startup commands
 - Local shell terminals for machine-local workflows
 - SSH-only system monitor with versioned remote-clock snapshots, explicit collection warnings, per-interface and per-mount detail, instantaneous Linux process CPU, listening-port attribution, and Docker/Podman/containerd management with run-command copy
 
