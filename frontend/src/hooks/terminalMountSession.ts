@@ -16,7 +16,7 @@ import { createTerminalInstance, createTerminalRendererController, safelyDispose
 import { createLigaturesController, type TerminalLigaturesController } from '@/hooks/terminalInstanceRuntime'
 import { subscribeToSynchronizedOutputQuery, subscribeToTerminalOutput, subscribeToTerminalVersionQuery } from '@/hooks/terminalOutputRuntime'
 import type { TerminalLifecycleRefs } from '@/hooks/terminalMountRuntime'
-import { TerminalCommandCapture } from '@/lib/terminalCommandCapture'
+import { createTerminalCommandLineSource, TerminalCommandCapture } from '@/lib/terminalCommandCapture'
 import { registerTerminalSearch, unregisterTerminalSearch } from '@/lib/terminalSearchRegistry'
 import { createTerminalKeywordHighlightController } from '@/hooks/useTerminalKeywordHighlight'
 import { openTerminalWebLink } from '@/lib/terminalWebLinks'
@@ -95,7 +95,7 @@ function createInputSubscriptions(options: MountOptions, resources: BaseResource
   const { refs, reportRuntimeError } = options
   const { term } = resources
   const inputBatcher = createTerminalInputBatcher((data) => options.writeTerminalInput(data, refs))
-  const commandCapture = new TerminalCommandCapture()
+  const commandCapture = new TerminalCommandCapture(createTerminalCommandLineSource(term))
   const historyPredict = installCommandTokenPredict(term, {
     getSessionId: () => resolveSessionId(refs),
     getBuffer: () => commandCapture.current(),
