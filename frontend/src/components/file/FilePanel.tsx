@@ -25,6 +25,7 @@ interface Props {
   currentPath: string
   loading: boolean
   error?: string
+  onDismissError: () => void
   actionError?: string
   onDismissActionError: () => void
   onToggleHiddenFiles: () => void
@@ -55,7 +56,7 @@ function errorText(error: unknown): string {
 }
 
 export default function FilePanel(props: Props) {
-  const { open, onClose, files, currentPath, loading, onNavigateTo, onNavigateUp, onDelete, onRename, onMakeDir, onCreateFile, onUpload, onDownload, transferActionPending, dropTargetId, error, actionError = '', onDismissActionError, onToggleHiddenFiles, showHiddenFiles, defaultView, onLoadDirectory, onSyncCurrentDirectory, syncingCurrentDirectory, followsTerminalDirectory = false, catalogRevision = 0, externalCatalogRevision = 0, directoryMutationBusy = false, isMutationBusy = () => false } = props
+  const { open, onClose, files, currentPath, loading, onNavigateTo, onNavigateUp, onDelete, onRename, onMakeDir, onCreateFile, onUpload, onDownload, transferActionPending, dropTargetId, error, onDismissError, actionError = '', onDismissActionError, onToggleHiddenFiles, showHiddenFiles, defaultView, onLoadDirectory, onSyncCurrentDirectory, syncingCurrentDirectory, followsTerminalDirectory = false, catalogRevision = 0, externalCatalogRevision = 0, directoryMutationBusy = false, isMutationBusy = () => false } = props
   const state = useFilePanelState({ defaultView, currentPath, panelOpen: open, externalCatalogRevision })
   const selectedMutationBusy = state.selected ? isMutationBusy(state.selected) : false
   const panel = useToolPanelResize('files')
@@ -76,7 +77,8 @@ export default function FilePanel(props: Props) {
         mkdirPending={state.mkdirPending} transferActionPending={transferActionPending}
         directoryMutationBusy={directoryMutationBusy} />
       <FilePanelAlerts error={error} actionError={actionError} mutationError={state.mutationError}
-        onRetry={() => onNavigateTo(currentPath)} onDismiss={() => { state.setMutationError(''); onDismissActionError() }} />
+        onRetry={() => onNavigateTo(currentPath)} onDismissError={onDismissError}
+        onDismiss={() => { state.setMutationError(''); onDismissActionError() }} />
       {state.showMkdir && <MkdirForm name={state.mkdirName} pending={state.mkdirPending || directoryMutationBusy} onChange={state.setMkdirName} onSubmit={(event) => { void state.submitMkdir(event, onMakeDir, directoryMutationBusy) }} />}
       <FileContextMenu selected={state.selected} transferPending={transferActionPending !== null}
         directoryMutationBusy={directoryMutationBusy} selectedMutationBusy={selectedMutationBusy}

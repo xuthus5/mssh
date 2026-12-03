@@ -100,7 +100,8 @@ function useFileListing(sessionId: number, captureLifecycle: () => () => boolean
   const navigateUp = useCallback(() => {
     void listFiles(parentRemotePath(currentPath))
   }, [currentPath, listFiles])
-  return { files, setFiles, currentPath, loading, error, listFiles, navigateTo, navigateUp }
+  const dismissError = useCallback(() => setError(''), [])
+  return { files, setFiles, currentPath, loading, error, dismissError, listFiles, navigateTo, navigateUp }
 }
 
 interface TransferCommandOptions {
@@ -238,6 +239,7 @@ export function useFileTransfer(sessionId: number) {
   }, [captureLifecycle, sessionId])
   return {
     files: listing.files, currentPath: listing.currentPath, transfers, loading: listing.loading, error: listing.error,
+    dismissError: listing.dismissError,
     listFiles: listing.listFiles, navigateTo: listing.navigateTo, navigateUp: listing.navigateUp,
     loadDirectory, catalogRevision: catalog.catalogRevision, externalCatalogRevision: catalog.externalCatalogRevision,
     directoryMutationBusy, isMutationBusy,

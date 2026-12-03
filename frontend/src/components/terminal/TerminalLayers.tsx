@@ -50,7 +50,8 @@ function FilePanelView({ transfer, actionError, onDismissActionError, onToggleHi
   return (
     <Suspense fallback={<div className="grid w-[340px] place-items-center border-l"><Spinner /></div>}>
       <FilePanel open onClose={onClose} files={transfer.files} currentPath={transfer.currentPath}
-        loading={transfer.loading} error={transfer.error} actionError={actionError} onDismissActionError={onDismissActionError} onToggleHiddenFiles={onToggleHiddenFiles} onNavigateTo={transfer.navigateTo}
+        loading={transfer.loading} error={transfer.error} onDismissError={transfer.dismissError}
+        actionError={actionError} onDismissActionError={onDismissActionError} onToggleHiddenFiles={onToggleHiddenFiles} onNavigateTo={transfer.navigateTo}
         onNavigateUp={transfer.navigateUp} onDelete={transfer.deleteFile} onRename={transfer.renameFile}
         onMakeDir={transfer.makeDir} onCreateFile={transfer.createFile} onUpload={onUpload} onDownload={onDownload} dropTargetId={dropTargetID}
         showHiddenFiles={showHiddenFiles} defaultView={defaultView} onLoadDirectory={onLoadDirectory}

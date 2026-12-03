@@ -8,7 +8,7 @@ import { __clearHandlers, __registerHandler } from '@/test/__mocks__/wails-runti
 const handlers = {
   onClose: vi.fn(), onNavigateTo: vi.fn(), onNavigateUp: vi.fn(), onDelete: vi.fn(),
   onRename: vi.fn(), onMakeDir: vi.fn(), onCreateFile: vi.fn(), onUpload: vi.fn(), onDownload: vi.fn(),
-  onDismissActionError: vi.fn(), onToggleHiddenFiles: vi.fn(),
+  onDismissActionError: vi.fn(), onDismissError: vi.fn(), onToggleHiddenFiles: vi.fn(),
   onLoadDirectory: vi.fn(async () => []),
   transferActionPending: null, onSyncCurrentDirectory: vi.fn(), syncingCurrentDirectory: false,
 }
@@ -53,7 +53,7 @@ describe('FilePanel SFTP views', () => {
     function ManualPathPanel() {
       const transfer = useFileTransfer(1)
       return <FilePanel {...handlers} open files={transfer.files} currentPath={transfer.currentPath} loading={transfer.loading} error={transfer.error}
-        dropTargetId="drop-zone" showHiddenFiles={false} defaultView="list" onNavigateTo={transfer.navigateTo}
+        onDismissError={transfer.dismissError} dropTargetId="drop-zone" showHiddenFiles={false} defaultView="list" onNavigateTo={transfer.navigateTo}
         onNavigateUp={transfer.navigateUp} onLoadDirectory={transfer.loadDirectory} />
     }
     render(<ManualPathPanel />)
@@ -65,6 +65,10 @@ describe('FilePanel SFTP views', () => {
     expect(await screen.findByText('目录加载失败')).toBeInTheDocument()
     expect(screen.getByText(/no such file or directory/)).toBeInTheDocument()
     expect(listDirectory).toHaveBeenCalledWith(1, '/missing')
+
+    await user.click(screen.getByRole('button', { name: '关闭提示' }))
+    expect(screen.queryByText('目录加载失败')).not.toBeInTheDocument()
+    expect(screen.queryByText(/no such file or directory/)).not.toBeInTheDocument()
   })
 
   it('uses the configured tree view and shows hidden files', () => {
