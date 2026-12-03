@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, File, Folder, FolderOpen } from 'lucide-react'
+import { ChevronDown, ChevronRight, File, Folder, FolderOpen, FolderUp } from 'lucide-react'
 import type { FileInfo } from '@/hooks/useFileTransfer'
 import { formatFileSize } from '@/components/file/FileListView'
 import { logger } from '@/lib/logger'
+import { normalizeRemotePath } from '@/lib/fileMutationCoordinator'
 import { isTreeNavigationKey, nextTreeIndex } from '@/lib/treeKeyboard'
 import { VirtualList } from '@/components/ui/virtual-list'
 import { t } from '@/i18n'
@@ -17,6 +18,7 @@ interface Props {
   loading: boolean
   showHiddenFiles: boolean
   selected: FileInfo | null
+  onNavigateUp?: () => void
   onSelect: (file: FileInfo) => void
   onNavigate: (path: string) => void
   onDownload: (path: string) => void
@@ -39,11 +41,20 @@ export function FileTreeView(props: Props) {
   )
   return (
     <div role="tree" aria-label={t('远程文件树')} aria-activedescendant={active ? `${treeID}-${activeIndex}` : undefined} tabIndex={0} className="min-h-0 min-w-0 py-1 outline-none" onKeyDown={onKeyDown}>
+      {normalizeRemotePath(props.currentPath) !== '/' && props.onNavigateUp ? <ParentTreeItem onNavigateUp={props.onNavigateUp} /> : null}
       {props.loading ? <TreeEmpty text={t('加载中...')} /> : state.flat.length === 0 ? <TreeEmpty text={t('空目录')} /> : (
         <FileTreeItems flat={state.flat} activeIndex={activeIndex} renderNode={renderNode} />
       )}
     </div>
   )
+}
+
+function ParentTreeItem({ onNavigateUp }: { onNavigateUp: () => void }) {
+  return <div role="treeitem" tabIndex={-1} className="flex h-8 items-center gap-1 px-2 text-sm hover:bg-muted/60" onClick={onNavigateUp}>
+    <span className="w-3.5" />
+    <FolderUp className="size-4" />
+    <button type="button" aria-label={t('上级目录')} className="cursor-pointer text-left hover:underline" onClick={(event) => { event.stopPropagation(); onNavigateUp() }}>..</button>
+  </div>
 }
 
 function useFileTreeState(props: Props) {

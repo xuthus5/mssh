@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import FilePanel from '@/components/file/FilePanel'
@@ -58,11 +58,9 @@ describe('FilePanel SFTP views', () => {
     }
     render(<ManualPathPanel />)
 
-    await user.click(screen.getByRole('button', { name: '编辑路径' }))
     const input = screen.getByRole('textbox', { name: '目录路径' })
     await user.clear(input)
-    await user.type(input, '/missing')
-    await user.click(screen.getByRole('button', { name: '前往' }))
+    await user.type(input, '/missing{Enter}')
 
     expect(await screen.findByText('目录加载失败')).toBeInTheDocument()
     expect(screen.getByText(/no such file or directory/)).toBeInTheDocument()
@@ -76,6 +74,21 @@ describe('FilePanel SFTP views', () => {
 
     expect(screen.getByRole('tree', { name: '远程文件树' })).toBeInTheDocument()
     expect(screen.getByText('.ssh')).toBeInTheDocument()
+  })
+
+  it('navigates to the parent directory from the .. row', async () => {
+    const user = userEvent.setup()
+    const view = render(<FilePanel open files={[{ name: 'a.txt', path: '/srv/a.txt', size: 1, modified: '', isDir: false }]}
+      currentPath="/srv" loading={false} dropTargetId="drop-zone" showHiddenFiles={false} defaultView="list" {...handlers} />)
+
+    expect(screen.queryByRole('button', { name: '编辑路径' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: '上级目录' })).toHaveLength(1)
+    await user.click(screen.getByText('..'))
+    expect(handlers.onNavigateUp).toHaveBeenCalledOnce()
+
+    view.rerender(<FilePanel open files={[]} currentPath="/empty" loading={false} dropTargetId="drop-zone" showHiddenFiles={false} defaultView="list" {...handlers} />)
+    expect(screen.getByText('..')).toBeInTheDocument()
+    expect(screen.getByText('空目录')).toBeInTheDocument()
   })
 
   it('keeps delete confirm open and shows inline failure without toast', async () => {
@@ -167,7 +180,7 @@ describe('FilePanel SFTP views', () => {
     await user.click(await screen.findByRole('menuitem', { name: '重命名' }))
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
-    expect(screen.getByRole('textbox')).toBeDisabled()
+    expect(within(screen.getByRole('dialog')).getByRole('textbox')).toBeDisabled()
     await user.keyboard('{Escape}')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     view.rerender(<FilePanel {...props} open={false} />)
@@ -247,8 +260,9 @@ describe('FilePanel SFTP views', () => {
     const user = userEvent.setup()
     fireEvent.contextMenu(screen.getByText('src'))
     await user.click(await screen.findByRole('menuitem', { name: '重命名' }))
-    await user.clear(screen.getByRole('textbox'))
-    await user.type(screen.getByRole('textbox'), 'renamed')
+    const renameInput = within(screen.getByRole('dialog')).getByRole('textbox')
+    await user.clear(renameInput)
+    await user.type(renameInput, 'renamed')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(onRename).toHaveBeenCalledWith('/srv/src', 'renamed', true)
 

@@ -69,7 +69,7 @@ export default function FilePanel(props: Props) {
       <ToolPanelResizeHandle {...panel.resizeHandleProps} />
       <div className="pointer-events-none absolute inset-3 z-40 hidden place-items-center rounded-xl border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-primary shadow-sm group-[.file-drop-target-active]/drop:grid">{t('释放文件以上传到当前目录')}</div>
       <PanelHeader onClose={onClose} onSyncCurrentDirectory={onSyncCurrentDirectory} syncingCurrentDirectory={syncingCurrentDirectory} followsTerminalDirectory={followsTerminalDirectory} />
-      <FilePathBar currentPath={currentPath} onNavigateUp={onNavigateUp} onNavigateTo={onNavigateTo} />
+      <FilePathBar currentPath={currentPath} onNavigateTo={onNavigateTo} />
       <FileActions currentPath={currentPath} view={state.view} showMkdir={state.showMkdir}
         onUpload={onUpload} onNavigateTo={onNavigateTo} onSetView={state.setView}
         onToggleMkdir={state.toggleMkdir} showHiddenFiles={showHiddenFiles} onToggleHiddenFiles={onToggleHiddenFiles}
@@ -85,7 +85,7 @@ export default function FilePanel(props: Props) {
           onCreateFile: () => state.setCreateFileOpen(true), onMakeDir: state.openMkdir,
         }}>
         <FileContent view={state.view} files={files} loading={loading} currentPath={currentPath} showHiddenFiles={showHiddenFiles}
-          selected={state.selected} onSelect={state.setSelected} onNavigate={onNavigateTo} onDownload={onDownload}
+          selected={state.selected} onSelect={state.setSelected} onNavigate={onNavigateTo} onNavigateUp={onNavigateUp} onDownload={onDownload}
           onLoadDirectory={onLoadDirectory} catalogRevision={catalogRevision} isMutationBusy={isMutationBusy} />
       </FileContextMenu>
     </aside> : null}
@@ -196,8 +196,8 @@ function MkdirForm({ name, pending, onChange, onSubmit }: { name: string; pendin
   return <form onSubmit={onSubmit} className="flex items-center gap-1 border-b border-border px-3 py-1.5"><input disabled={pending} className="h-7 flex-1 rounded border border-input bg-transparent px-2 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50" placeholder={t('文件夹名')} value={name} onChange={(event) => onChange(event.target.value)} autoFocus /><Button size="xs" type="submit" disabled={pending}>{t('确定')}</Button></form>
 }
 
-function FileContent({ view, files, loading, currentPath, showHiddenFiles, selected, onSelect, onNavigate, onDownload, onLoadDirectory, catalogRevision, isMutationBusy }: { view: SFTPDefaultView; files: FileInfo[]; loading: boolean; currentPath: string; showHiddenFiles: boolean; selected: FileInfo | null; onSelect: (file: FileInfo) => void; onNavigate: (path: string) => void; onDownload: (path: string) => void; onLoadDirectory: (path: string) => Promise<FileInfo[]>; catalogRevision: number; isMutationBusy: (file: FileInfo) => boolean }) {
-  const shared = { files: filterHiddenFiles(files, showHiddenFiles), loading, selected, onSelect, onNavigate, onDownload, isMutationBusy }
+function FileContent({ view, files, loading, currentPath, showHiddenFiles, selected, onSelect, onNavigate, onNavigateUp, onDownload, onLoadDirectory, catalogRevision, isMutationBusy }: { view: SFTPDefaultView; files: FileInfo[]; loading: boolean; currentPath: string; showHiddenFiles: boolean; selected: FileInfo | null; onSelect: (file: FileInfo) => void; onNavigate: (path: string) => void; onNavigateUp: () => void; onDownload: (path: string) => void; onLoadDirectory: (path: string) => Promise<FileInfo[]>; catalogRevision: number; isMutationBusy: (file: FileInfo) => boolean }) {
+  const shared = { files: filterHiddenFiles(files, showHiddenFiles), currentPath, loading, selected, onSelect, onNavigate, onNavigateUp, onDownload, isMutationBusy }
   return <div className="min-h-0 flex-1 overflow-y-auto">{view === 'list' ? <FileListView {...shared} /> : <FileTreeView {...shared} currentPath={currentPath} showHiddenFiles={showHiddenFiles} onLoadDirectory={onLoadDirectory} catalogRevision={catalogRevision} />}</div>
 }
 

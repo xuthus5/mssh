@@ -24,6 +24,16 @@ describe('FileTreeView', () => {
     expect(await screen.findByText('main.go')).toBeInTheDocument()
   })
 
+  it('shows a parent row for non-root directories', async () => {
+    const user = userEvent.setup()
+    const onNavigateUp = vi.fn()
+    render(<FileTreeView currentPath="/srv" files={rootFiles} loading={false} showHiddenFiles={false} selected={null}
+      onNavigateUp={onNavigateUp} onSelect={vi.fn()} onNavigate={vi.fn()} onDownload={vi.fn()} onLoadDirectory={vi.fn(async () => [])} />)
+
+    await user.click(screen.getByText('..'))
+    expect(onNavigateUp).toHaveBeenCalledOnce()
+  })
+
   it('renders sibling rows with React keys and no warning', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<FileTreeView currentPath="/" files={[

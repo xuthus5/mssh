@@ -1,15 +1,18 @@
 import { useState, type UIEvent } from 'react'
-import { File, FolderOpen } from 'lucide-react'
+import { File, FolderOpen, FolderUp } from 'lucide-react'
 import type { FileInfo } from '@/hooks/useFileTransfer'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { normalizeRemotePath } from '@/lib/fileMutationCoordinator'
 import { computeVirtualWindow } from '@/lib/virtualWindow'
 import { t } from '@/i18n'
 
 
 interface Props {
   files: FileInfo[]
+  currentPath: string
   loading: boolean
   selected: FileInfo | null
+  onNavigateUp: () => void
   onSelect: (file: FileInfo) => void
   onNavigate: (path: string) => void
   onDownload: (path: string) => void
@@ -22,7 +25,8 @@ export function FileListView(props: Props) {
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(360)
   if (props.loading) return <EmptyRow text={t('加载中...')} />
-  if (props.files.length === 0) return <EmptyRow text={t('空目录')} />
+  const showParent = normalizeRemotePath(props.currentPath) !== '/'
+  if (props.files.length === 0 && !showParent) return <EmptyRow text={t('空目录')} />
   const windowed = computeVirtualWindow({
     count: props.files.length,
     estimateSize: ROW_HEIGHT,
@@ -45,6 +49,8 @@ export function FileListView(props: Props) {
           </TableRow>
         </TableHeader>
         <TableBody>
+          {showParent ? <ParentDirectoryRow onNavigateUp={props.onNavigateUp} /> : null}
+          {props.files.length === 0 ? <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">{t('空目录')}</TableCell></TableRow> : null}
           {windowed.startIndex > 0 ? (
             <TableRow aria-hidden="true"><TableCell colSpan={4} style={{ height: windowed.startIndex * ROW_HEIGHT, padding: 0 }} /></TableRow>
           ) : null}
@@ -59,6 +65,15 @@ export function FileListView(props: Props) {
       </Table>
     </div>
   )
+}
+
+function ParentDirectoryRow({ onNavigateUp }: { onNavigateUp: () => void }) {
+  return <TableRow className="cursor-pointer hover:bg-muted/60" onClick={onNavigateUp}>
+    <TableCell><FolderUp className="size-4" /></TableCell>
+    <TableCell><button type="button" aria-label={t('上级目录')} className="cursor-pointer text-left hover:underline" onClick={(event) => { event.stopPropagation(); onNavigateUp() }}>..</button></TableCell>
+    <TableCell className="text-right">-</TableCell>
+    <TableCell />
+  </TableRow>
 }
 
 function FileListRow({ file, selected, busy, onSelect, onNavigate, onDownload }: {
