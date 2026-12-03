@@ -11,26 +11,28 @@ import (
 )
 
 type fileTransferOperations struct {
-	upload         func(context.Context, *ssh.SFTPClient, string, string, ssh.ProgressFn) (bool, error)
-	download       func(context.Context, *ssh.SFTPClient, string, string, ssh.ProgressFn) (bool, error)
-	remoteFileSize func(*ssh.SFTPClient, string) (int64, error)
-	removeRemote   func(*ssh.SFTPClient, string) error
-	renameRemote   func(*ssh.SFTPClient, string, string) error
-	removeLocal    func(string) error
-	replaceLocal   func(string, string) error
-	revealLocal    func(string) error
+	upload          func(context.Context, *ssh.SFTPClient, string, string, ssh.ProgressFn) (bool, error)
+	download        func(context.Context, *ssh.SFTPClient, string, string, ssh.ProgressFn) (bool, error)
+	remoteFileSize  func(*ssh.SFTPClient, string) (int64, error)
+	removeRemote    func(*ssh.SFTPClient, string) error
+	renameRemote    func(*ssh.SFTPClient, string, string) error
+	overwriteRemote func(*ssh.SFTPClient, string, string) error
+	removeLocal     func(string) error
+	replaceLocal    func(string, string) error
+	revealLocal     func(string) error
 }
 
 func defaultFileTransferOperations() fileTransferOperations {
 	return fileTransferOperations{
-		upload:         ssh.UploadFileExclusiveContextWithOwnership,
-		download:       ssh.DownloadFileExclusiveContextWithOwnership,
-		remoteFileSize: ssh.RemoteFileSize,
-		removeRemote:   ssh.RemoveFile,
-		renameRemote:   ssh.Rename,
-		removeLocal:    os.Remove,
-		replaceLocal:   fsutil.ReplaceFile,
-		revealLocal:    revealLocalFile,
+		upload:          ssh.UploadFileExclusiveContextWithOwnership,
+		download:        ssh.DownloadFileExclusiveContextWithOwnership,
+		remoteFileSize:  ssh.RemoteFileSize,
+		removeRemote:    ssh.RemoveFile,
+		renameRemote:    ssh.Rename,
+		overwriteRemote: ssh.OverwriteRemoteFile,
+		removeLocal:     os.Remove,
+		replaceLocal:    fsutil.ReplaceFile,
+		revealLocal:     revealLocalFile,
 	}
 }
 
@@ -50,6 +52,9 @@ func (operations fileTransferOperations) withDefaults() fileTransferOperations {
 	}
 	if operations.renameRemote == nil {
 		operations.renameRemote = defaults.renameRemote
+	}
+	if operations.overwriteRemote == nil {
+		operations.overwriteRemote = defaults.overwriteRemote
 	}
 	if operations.removeLocal == nil {
 		operations.removeLocal = defaults.removeLocal

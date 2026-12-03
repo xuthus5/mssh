@@ -7,6 +7,7 @@ interface TransferRequest {
   sessionName: string
   sourcePath: string
   targetPath: string
+  overwrite?: boolean
 }
 
 function fileName(path: string): string {
@@ -22,6 +23,7 @@ function queuedTransfer(id: string, direction: TransferJob['direction'], request
     sessionName: request.sessionName,
     sourcePath: request.sourcePath,
     targetPath: request.targetPath,
+    overwrite: request.overwrite,
     totalBytes: 0,
     transferredBytes: 0,
     speed: 0,
@@ -33,7 +35,9 @@ function queuedTransfer(id: string, direction: TransferJob['direction'], request
 
 async function startTransfer(direction: TransferJob['direction'], request: TransferRequest): Promise<TransferJob> {
   const id = direction === 'upload'
-    ? await FileService.Upload(request.sessionId, request.sourcePath, request.targetPath)
+    ? request.overwrite
+      ? await FileService.UploadWithOverwrite(request.sessionId, request.sourcePath, request.targetPath)
+      : await FileService.Upload(request.sessionId, request.sourcePath, request.targetPath)
     : await FileService.Download(request.sessionId, request.sourcePath, request.targetPath)
   const transfer = queuedTransfer(id, direction, request)
   registerStartedTransfer(transfer)
@@ -60,7 +64,10 @@ export async function retryTransfer(transfer: TransferJob): Promise<TransferJob>
   if (transfer.status === 'cancelled' || transfer.error === '会话已删除') {
     throw new Error('会话已删除，无法重试传输')
   }
-  const request = { sessionId: transfer.sessionId, sessionName: transfer.sessionName, sourcePath: transfer.sourcePath, targetPath: transfer.targetPath }
+  const request = {
+    sessionId: transfer.sessionId, sessionName: transfer.sessionName,
+    sourcePath: transfer.sourcePath, targetPath: transfer.targetPath, overwrite: transfer.overwrite,
+  }
   const replacement = await startTransfer(transfer.direction, request)
   useAppStore.getState().removeTransfer(transfer.id)
   return replacement

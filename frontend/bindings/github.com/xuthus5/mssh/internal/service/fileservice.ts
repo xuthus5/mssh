@@ -82,6 +82,13 @@ export function Upload(sessionID: number, localPath: string, remotePath: string)
     return $Call.ByName("github.com/xuthus5/mssh/internal/service.FileService.Upload", sessionID, localPath, remotePath);
 }
 
+/**
+ * UploadWithOverwrite starts an upload that may atomically replace an existing remote file.
+ */
+export function UploadWithOverwrite(sessionID: number, localPath: string, remotePath: string): $CancellablePromise<string> {
+    return $Call.ByName("github.com/xuthus5/mssh/internal/service.FileService.UploadWithOverwrite", sessionID, localPath, remotePath);
+}
+
 // Private type creation functions
 const $$createType0 = ssh$0.FileEntry.createFrom;
 const $$createType1 = $Create.Array($$createType0);

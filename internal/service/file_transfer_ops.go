@@ -10,6 +10,15 @@ import (
 )
 
 func (f *FileService) Upload(sessionID int64, localPath, remotePath string) (string, error) {
+	return f.upload(sessionID, localPath, remotePath, false)
+}
+
+// UploadWithOverwrite starts an upload that may atomically replace an existing remote file.
+func (f *FileService) UploadWithOverwrite(sessionID int64, localPath, remotePath string) (string, error) {
+	return f.upload(sessionID, localPath, remotePath, true)
+}
+
+func (f *FileService) upload(sessionID int64, localPath, remotePath string, overwrite bool) (string, error) {
 	cleanedLocal, err := validateLocalTransferPath(localPath)
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
@@ -18,8 +27,11 @@ func (f *FileService) Upload(sessionID int64, localPath, remotePath string) (str
 		return "", fmt.Errorf("upload: %w", err)
 	}
 	localPath = cleanedLocal
-	f.logger.Info("uploading file", "sessionID", sessionID, "localPath", localPath, "remotePath", remotePath)
-	return f.startTransfer(transferSpec{direction: "upload", sessionID: sessionID, source: localPath, target: remotePath, run: f.runUpload})
+	f.logger.Info("uploading file", "sessionID", sessionID, "localPath", localPath, "remotePath", remotePath, "overwrite", overwrite)
+	return f.startTransfer(transferSpec{
+		direction: "upload", sessionID: sessionID, source: localPath, target: remotePath,
+		overwrite: overwrite, run: f.runUpload,
+	})
 }
 
 func (f *FileService) Download(sessionID int64, remotePath, localPath string) (string, error) {
@@ -40,16 +52,18 @@ type transferSpec struct {
 	sessionID int64
 	source    string
 	target    string
+	overwrite bool
 	run       func(transferExecution)
 }
 
 type transferExecution struct {
-	ctx     context.Context
-	taskID  string
-	client  *ssh.SFTPClient
-	source  string
-	target  string
-	runtime *transferTaskRuntime
+	ctx       context.Context
+	taskID    string
+	client    *ssh.SFTPClient
+	source    string
+	target    string
+	overwrite bool
+	runtime   *transferTaskRuntime
 }
 
 type transferWorker struct {
@@ -148,7 +162,8 @@ func (f *FileService) launchTransfer(worker transferWorker) {
 		defer func() { _ = sftpClient.Close() }()
 		worker.spec.run(transferExecution{
 			ctx: worker.ctx, taskID: worker.taskID, client: sftpClient,
-			source: worker.spec.source, target: worker.spec.target, runtime: worker.runtime,
+			source: worker.spec.source, target: worker.spec.target,
+			overwrite: worker.spec.overwrite, runtime: worker.runtime,
 		})
 	}()
 }
@@ -177,7 +192,11 @@ func (f *FileService) runUpload(transfer transferExecution) {
 		if transfer.ctx.Err() != nil {
 			return cancelledTransferOutcome(f.cleanupRemotePartial(transfer.client, temporaryPath))
 		}
-		if err := f.transferOperations.renameRemote(transfer.client, temporaryPath, transfer.target); err != nil {
+		renameRemote := f.transferOperations.renameRemote
+		if transfer.overwrite {
+			renameRemote = f.transferOperations.overwriteRemote
+		}
+		if err := renameRemote(transfer.client, temporaryPath, transfer.target); err != nil {
 			cleanupErr := f.cleanupRemotePartial(transfer.client, temporaryPath)
 			return failedTransferOutcome(errors.Join(err, cleanupErr))
 		}

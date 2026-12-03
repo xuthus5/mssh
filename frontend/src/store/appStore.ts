@@ -48,6 +48,8 @@ export interface TransferJob {
   sessionName: string
   sourcePath: string
   targetPath: string
+  /** Whether this upload was confirmed to replace an existing remote file. */
+  overwrite?: boolean
   totalBytes: number
   transferredBytes: number
   speed: number

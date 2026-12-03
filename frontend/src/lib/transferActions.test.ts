@@ -26,6 +26,37 @@ describe('transferActions', () => {
     expect(useAppStore.getState().transferCenterOpen).toBe(true)
   })
 
+  it('starts overwrite uploads through the dedicated binding', async () => {
+    const overwrite = vi.fn(async () => 'overwrite-1')
+    __registerHandler('github.com/xuthus5/mssh/internal/service.FileService.UploadWithOverwrite', overwrite)
+
+    await startUpload({
+      sessionId: 7, sessionName: '生产服务器', sourcePath: '/tmp/app.tar.gz',
+      targetPath: '/srv/app.tar.gz', overwrite: true,
+    })
+
+    expect(overwrite).toHaveBeenCalledWith(7, '/tmp/app.tar.gz', '/srv/app.tar.gz')
+    expect(useAppStore.getState().transfers).toEqual([
+      expect.objectContaining({ id: 'overwrite-1', direction: 'upload', targetPath: '/srv/app.tar.gz' }),
+    ])
+  })
+
+  it('retries uploads with their overwrite intent intact', async () => {
+    const failed: TransferJob = {
+      id: 'failed-overwrite', fileName: 'app.tar.gz', direction: 'upload', sessionId: 7,
+      sessionName: '生产服务器', sourcePath: '/tmp/app.tar.gz', targetPath: '/srv/app.tar.gz',
+      overwrite: true, totalBytes: 100, transferredBytes: 50, speed: 0, eta: 0,
+      status: 'failed', error: 'network reset', startedAt: 1, completedAt: 2,
+    }
+    useAppStore.setState({ transfers: [failed] })
+    const overwrite = vi.fn(async () => 'retry-overwrite-1')
+    __registerHandler('github.com/xuthus5/mssh/internal/service.FileService.UploadWithOverwrite', overwrite)
+
+    await retryTransfer(failed)
+
+    expect(overwrite).toHaveBeenCalledWith(7, '/tmp/app.tar.gz', '/srv/app.tar.gz')
+  })
+
   it('retries failed transfer with the original direction and replaces history', async () => {
     const failed: TransferJob = { id: 'failed-1', fileName: 'app.tar.gz', direction: 'upload', sessionId: 7, sessionName: '生产服务器', sourcePath: '/tmp/app.tar.gz', targetPath: '/srv/app.tar.gz', totalBytes: 100, transferredBytes: 50, speed: 0, eta: 0, status: 'failed', error: 'denied', startedAt: 1, completedAt: 2 }
     useAppStore.setState({ transfers: [failed] })

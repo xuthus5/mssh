@@ -488,6 +488,30 @@ func TestRename_SourceNotFound(t *testing.T) {
 	assert.Contains(t, err.Error(), "rename")
 }
 
+func TestOverwriteRemoteFile(t *testing.T) {
+	addr, cleanup := startSFTPServer(t)
+	defer cleanup()
+	cw, client := connectSFTP(t, addr)
+	defer cw.Close()
+	defer client.Close()
+
+	for path, content := range map[string]string{"/partial.txt": "new", "/target.txt": "old"} {
+		file, err := client.Create(path)
+		require.NoError(t, err)
+		_, err = file.Write([]byte(content))
+		require.NoError(t, err)
+		require.NoError(t, file.Close())
+	}
+
+	require.NoError(t, OverwriteRemoteFile(client, "/partial.txt", "/target.txt"))
+	target, err := client.Open("/target.txt")
+	require.NoError(t, err)
+	content, err := io.ReadAll(target)
+	require.NoError(t, err)
+	require.NoError(t, target.Close())
+	assert.Equal(t, "new", string(content))
+}
+
 func TestProgressWriter_NilCallback(t *testing.T) {
 	var dst bytes.Buffer
 	pw := &progressWriter{ctx: context.Background(), dst: &dst, total: 5}

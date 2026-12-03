@@ -50,6 +50,14 @@ func Rename(client *sftp.Client, oldname, newname string) error {
 	return nil
 }
 
+// OverwriteRemoteFile atomically replaces an existing remote file.
+func OverwriteRemoteFile(client *sftp.Client, oldname, newname string) error {
+	if err := client.PosixRename(oldname, newname); err != nil {
+		return fmt.Errorf("overwrite rename %s -> %s: %w", oldname, newname, err)
+	}
+	return nil
+}
+
 func RemoteFileSize(client *SFTPClient, path string) (int64, error) {
 	info, err := client.Stat(path)
 	if err != nil {

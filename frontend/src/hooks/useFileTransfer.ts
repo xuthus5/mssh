@@ -17,6 +17,9 @@ import { isOperationBusyError, OperationBusyError } from '@/lib/operationBusyErr
 import { useFileCatalogSync } from '@/hooks/useFileCatalogSync'
 import { uploadFileBatch } from '@/hooks/fileTransferBatch'
 import { mutationScope, useFileMutations } from '@/hooks/fileTransferMutations'
+import {
+  confirmUploadOverwrite, directoryConflictError, findUploadConflicts, uploadTargetPath,
+} from '@/lib/uploadConflict'
 
 
 export type { TransferJob } from '@/store/appStore'
@@ -104,27 +107,54 @@ interface TransferCommandOptions {
   sessionId: number
   sessionName: string
   captureLifecycle: () => () => boolean
+  files: FileInfo[]
 }
 
-function useTransferCommands({ sessionId, sessionName, captureLifecycle }: TransferCommandOptions) {
-  const upload = useCallback(async (localPath: string, remotePath: string) => {
-    try {
-      if (!captureLifecycle()()) throw new Error(t('会话已切换'))
-      if (isFileMutationBlocked({ sessionID: sessionId, directoryPath: remotePath })) {
-        throw new OperationBusyError(t('文件操作正在进行'))
-      }
-      const fileName = localPath.split(/[\\/]/).pop() ?? localPath
-      const targetPath = `${remotePath.replace(/\/$/, '')}/${fileName}`
-      await startUpload({ sessionId, sessionName, sourcePath: localPath, targetPath })
-    } catch (error) {
-      if (!isOperationBusyError(error)) logger.error('upload error', error)
-      // File panel / caller owns transfer start failures.
-      throw error
+interface QueueUploadOptions {
+  sessionId: number
+  sessionName: string
+  captureLifecycle: () => () => boolean
+  localPath: string
+  remotePath: string
+  overwrite: boolean
+}
+
+async function queueUpload(options: QueueUploadOptions): Promise<void> {
+  const { sessionId, sessionName, captureLifecycle, localPath, remotePath, overwrite } = options
+  try {
+    if (!captureLifecycle()()) throw new Error(t('会话已切换'))
+    if (isFileMutationBlocked({ sessionID: sessionId, directoryPath: remotePath })) {
+      throw new OperationBusyError(t('文件操作正在进行'))
     }
+    await startUpload({
+      sessionId, sessionName, sourcePath: localPath,
+      targetPath: uploadTargetPath(remotePath, localPath), overwrite,
+    })
+  } catch (error) {
+    if (!isOperationBusyError(error)) logger.error('upload error', error)
+    throw error
+  }
+}
+
+function useTransferCommands({ sessionId, sessionName, captureLifecycle, files }: TransferCommandOptions) {
+  const queue = useCallback(async (localPath: string, remotePath: string, overwrite: boolean) => {
+    await queueUpload({ sessionId, sessionName, captureLifecycle, localPath, remotePath, overwrite })
   }, [captureLifecycle, sessionId, sessionName])
+  const upload = useCallback(async (localPath: string, remotePath: string) => {
+    const conflicts = findUploadConflicts([localPath], remotePath, files)
+    if (conflicts.directories.length > 0) throw directoryConflictError(conflicts.directories)
+    if (conflicts.files.length > 0 && !await confirmUploadOverwrite(conflicts.files)) return
+    await queue(localPath, remotePath, conflicts.files.length > 0)
+  }, [files, queue])
   const uploadMany = useCallback(async (localPaths: string[], remotePath: string) => {
-    await uploadFileBatch(localPaths, remotePath, upload)
-  }, [upload])
+    const conflicts = findUploadConflicts(localPaths, remotePath, files)
+    if (conflicts.directories.length > 0) throw directoryConflictError(conflicts.directories)
+    if (conflicts.files.length > 0 && !await confirmUploadOverwrite(conflicts.files)) return
+    const overwritePaths = new Set(conflicts.files.map((conflict) => conflict.localPath))
+    await uploadFileBatch(localPaths, remotePath, (localPath, remoteDirectory) => (
+      queue(localPath, remoteDirectory, overwritePaths.has(localPath))
+    ))
+  }, [files, queue])
   const download = useCallback(async (remotePath: string, localPath: string) => {
     try {
       if (!captureLifecycle()()) throw new Error(t('会话已切换'))
@@ -186,7 +216,7 @@ export function useFileTransfer(sessionId: number) {
   const captureLifecycle = useFileLifecycle(sessionId)
   const listing = useFileListing(sessionId, captureLifecycle)
   const catalog = useFileCatalogSync(sessionId, listing.currentPath, listing.listFiles)
-  const commands = useTransferCommands({ sessionId, sessionName, captureLifecycle })
+  const commands = useTransferCommands({ sessionId, sessionName, captureLifecycle, files: listing.files })
   const mutationOptions = {
     sessionId, currentPath: listing.currentPath, listFiles: listing.listFiles,
     setFiles: listing.setFiles, captureLifecycle, ...catalog,
