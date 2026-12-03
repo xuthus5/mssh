@@ -4,8 +4,11 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os/exec"
 	"strings"
 	"sync"
+
+	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/xuthus5/mssh/pkg/event"
 )
@@ -64,6 +67,18 @@ func describeExitReason(err error) string {
 	return "unknown"
 }
 
+func isShellExitError(err error) bool {
+	if err == nil {
+		return true
+	}
+	var sshExit *gossh.ExitError
+	if errors.As(err, &sshExit) {
+		return true
+	}
+	var commandExit *exec.ExitError
+	return errors.As(err, &commandExit)
+}
+
 func (t *TerminalService) handlePTYExit(terminalID string, exitedPTY terminalIO, exitErr error) {
 	t.drainTerminalOutputBatch(terminalID)
 	t.mu.Lock()
@@ -105,10 +120,17 @@ func (t *TerminalService) handlePTYExit(terminalID string, exitedPTY terminalIO,
 			t.logger.Debug("remote terminal connection cleanup failed", "terminalID", terminalID, "error", err)
 		}
 	}
-	t.eventBus.Emit(event.ConnectionState, event.ConnectionStatePayload{
-		TerminalID: terminalID,
-		State:      "disconnected",
-	})
+	if isShellExitError(exitErr) {
+		t.eventBus.Emit(event.TerminalClosed, event.ConnectionStatePayload{
+			TerminalID: terminalID,
+			State:      "exited",
+		})
+	} else {
+		t.eventBus.Emit(event.ConnectionState, event.ConnectionStatePayload{
+			TerminalID: terminalID,
+			State:      "disconnected",
+		})
+	}
 	if expirePending {
 		t.schedulePendingOutputExpiry(terminalID)
 	}

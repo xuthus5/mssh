@@ -19,30 +19,43 @@ func KnownHostsPath(t *testing.T) string {
 
 func NewMockServer(t *testing.T) (string, func()) {
 	t.Helper()
-	return newMockServerWithConfig(t, false, false, false, false)
+	return newMockServerWithConfig(t, mockServerConfig{})
 }
 
 func NewMockServerRejectPty(t *testing.T) (string, func()) {
 	t.Helper()
-	return newMockServerWithConfig(t, true, false, false, false)
+	return newMockServerWithConfig(t, mockServerConfig{rejectPty: true})
 }
 
 func NewMockServerRejectShell(t *testing.T) (string, func()) {
 	t.Helper()
-	return newMockServerWithConfig(t, false, true, false, false)
+	return newMockServerWithConfig(t, mockServerConfig{rejectShell: true})
 }
 
 func NewMockServerAutoLogout(t *testing.T) (string, func()) {
 	t.Helper()
-	return newMockServerWithConfig(t, false, false, true, false)
+	return newMockServerWithConfig(t, mockServerConfig{autoLogout: true})
 }
 
 func NewMockServerImmediateLogout(t *testing.T) (string, func()) {
 	t.Helper()
-	return newMockServerWithConfig(t, false, false, true, true)
+	return newMockServerWithConfig(t, mockServerConfig{autoLogout: true, immediateLogout: true})
 }
 
-func newMockServerWithConfig(t *testing.T, rejectPty, rejectShell, autoLogout, immediateLogout bool) (string, func()) {
+func NewMockServerWithShellExit(t *testing.T, exitStatus uint32) (string, func()) {
+	t.Helper()
+	return newMockServerWithConfig(t, mockServerConfig{exitStatus: &exitStatus})
+}
+
+type mockServerConfig struct {
+	rejectPty       bool
+	rejectShell     bool
+	autoLogout      bool
+	immediateLogout bool
+	exitStatus      *uint32
+}
+
+func newMockServerWithConfig(t *testing.T, cfg mockServerConfig) (string, func()) {
 	t.Helper()
 	config := &gossh.ServerConfig{
 		NoClientAuth: true,
@@ -67,21 +80,25 @@ func newMockServerWithConfig(t *testing.T, rejectPty, rejectShell, autoLogout, i
 							for req := range requests {
 								switch req.Type {
 								case "shell":
-									if rejectShell {
+									if cfg.rejectShell {
 										_ = req.Reply(false, nil)
 									} else {
 										_ = req.Reply(true, nil)
 										_, _ = channel.Write([]byte("mock> "))
-										if autoLogout {
+										if cfg.autoLogout {
 											_, _ = channel.Write([]byte("time out waiting for input: auto-logout\r\n"))
-											if !immediateLogout {
+											if !cfg.immediateLogout {
 												time.Sleep(10 * time.Millisecond)
 											}
 											_ = channel.Close()
 										}
+										if cfg.exitStatus != nil {
+											_, _ = channel.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{*cfg.exitStatus}))
+											_ = channel.Close()
+										}
 									}
 								case "pty-req":
-									if rejectPty {
+									if cfg.rejectPty {
 										_ = req.Reply(false, nil)
 									} else {
 										_ = req.Reply(true, nil)

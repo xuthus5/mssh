@@ -1,6 +1,7 @@
 package ssh
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -83,13 +84,37 @@ func (p *PTYSession) Start() {
 }
 
 func (p *PTYSession) runReadLoop(reader io.Reader) {
-	exitErr := p.readOutput(reader)
+	exitErr := p.waitExit(p.readOutput(reader))
 	p.readWG.Done()
 	p.notifyExit(exitErr)
 }
 
 func (p *PTYSession) readLoop(reader io.Reader) {
-	p.notifyExit(p.readOutput(reader))
+	p.notifyExit(p.waitExit(p.readOutput(reader)))
+}
+
+func (p *PTYSession) waitExit(readErr error) error {
+	p.mu.RLock()
+	session := p.session
+	closed := p.closed
+	p.mu.RUnlock()
+	if session == nil || closed {
+		return readErr
+	}
+	return normalizePTYExit(readErr, session.Wait())
+}
+
+func normalizePTYExit(readErr, waitErr error) error {
+	if waitErr == nil {
+		if readErr == nil || errors.Is(readErr, io.EOF) {
+			return nil
+		}
+		return readErr
+	}
+	if readErr == nil || errors.Is(readErr, io.EOF) {
+		return waitErr
+	}
+	return errors.Join(readErr, waitErr)
 }
 
 func (p *PTYSession) readOutput(reader io.Reader) error {

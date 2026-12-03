@@ -3,6 +3,7 @@ package ssh
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -146,6 +147,77 @@ func TestPTYExitCallbackRunsOnceWhenReadLoopCompletes(t *testing.T) {
 
 	assert.ErrorIs(t, <-exited, io.EOF)
 	assert.Empty(t, exited)
+}
+
+func TestPTYExitCallbackReportsCleanShellExit(t *testing.T) {
+	addr, cleanup := testutil.NewMockServerWithShellExit(t, 0)
+	defer cleanup()
+	session := model.Session{Host: "127.0.0.1", Port: mustParsePort(addr), Username: "test", TermType: "xterm-256color"}
+	client, err := Connect(context.Background(), session, nil, testutil.KnownHostsPath(t), slog.Default())
+	require.NoError(t, err)
+	defer client.Close()
+	pty, err := OpenPTY(client, session.TermType, 80, 24)
+	require.NoError(t, err)
+	defer pty.Close()
+	exited := make(chan error, 1)
+	pty.SetExitCallback(func(exitErr error) { exited <- exitErr })
+
+	select {
+	case exitErr := <-exited:
+		require.NoError(t, exitErr)
+	case <-time.After(2 * time.Second):
+		t.Fatal("clean shell exit did not notify")
+	}
+}
+
+func TestPTYExitCallbackReportsTransportFailure(t *testing.T) {
+	addr, cleanup := testutil.NewMockServerImmediateLogout(t)
+	defer cleanup()
+	session := model.Session{Host: "127.0.0.1", Port: mustParsePort(addr), Username: "test", TermType: "xterm-256color"}
+	client, err := Connect(context.Background(), session, nil, testutil.KnownHostsPath(t), slog.Default())
+	require.NoError(t, err)
+	defer client.Close()
+	pty, err := OpenPTY(client, session.TermType, 80, 24)
+	require.NoError(t, err)
+	defer pty.Close()
+	exited := make(chan error, 1)
+	pty.SetExitCallback(func(exitErr error) { exited <- exitErr })
+
+	select {
+	case exitErr := <-exited:
+		require.Error(t, exitErr)
+	case <-time.After(2 * time.Second):
+		t.Fatal("transport failure did not notify")
+	}
+}
+
+func TestNormalizePTYExit(t *testing.T) {
+	waitErr := errors.New("connection lost")
+	readErr := errors.New("read failed")
+	tests := []struct {
+		name    string
+		readErr error
+		waitErr error
+		want    error
+		wantIs  error
+	}{
+		{name: "clean eof", readErr: io.EOF, want: nil},
+		{name: "clean nil", want: nil},
+		{name: "read error", readErr: readErr, want: readErr},
+		{name: "wait error", readErr: io.EOF, waitErr: waitErr, want: waitErr},
+		{name: "combined errors", readErr: readErr, waitErr: waitErr, wantIs: readErr},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := normalizePTYExit(testCase.readErr, testCase.waitErr)
+			if testCase.wantIs != nil {
+				require.ErrorIs(t, got, testCase.wantIs)
+				require.ErrorIs(t, got, waitErr)
+				return
+			}
+			assert.Equal(t, testCase.want, got)
+		})
+	}
 }
 
 func TestPTYReadCallbackReceivesOutputBufferedBeforeRegistration(t *testing.T) {

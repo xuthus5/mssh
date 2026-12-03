@@ -6,11 +6,13 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os/exec"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/xuthus5/mssh/internal/service/testutil"
 	ssh "github.com/xuthus5/mssh/internal/ssh"
@@ -55,6 +57,34 @@ func TestHandlePTYExitIgnoresStaleAndCleansCurrent(t *testing.T) {
 	assert.False(t, still)
 	assert.True(t, closed)
 	assert.True(t, bus.hasEvent(event.ConnectionState))
+}
+
+func TestHandlePTYExitClosesTabForShellExit(t *testing.T) {
+	bus := newMockEventBus()
+	svc := NewTerminalService(nil, bus, 4, testutil.NewTestLogger())
+	fake := &ssh.PTYSession{}
+	svc.mu.Lock()
+	svc.ptys["term-exit"] = fake
+	svc.lastUsed["term-exit"] = time.Now()
+	svc.attached["term-exit"] = true
+	svc.mu.Unlock()
+
+	svc.handlePTYExit("term-exit", fake, nil)
+
+	assert.True(t, bus.hasEvent(event.TerminalClosed))
+	assert.False(t, bus.hasEvent(event.ConnectionState))
+	lastEvent := bus.LastEvent()
+	require.NotNil(t, lastEvent)
+	payload, ok := lastEvent.Payload.(event.ConnectionStatePayload)
+	require.True(t, ok)
+	assert.Equal(t, "exited", payload.State)
+}
+
+func TestIsShellExitError(t *testing.T) {
+	assert.True(t, isShellExitError(nil))
+	assert.True(t, isShellExitError(errors.Join(io.EOF, new(gossh.ExitError))))
+	assert.True(t, isShellExitError(new(exec.ExitError)))
+	assert.False(t, isShellExitError(assert.AnError))
 }
 
 func TestEvictLRUEmitsClosed(t *testing.T) {
