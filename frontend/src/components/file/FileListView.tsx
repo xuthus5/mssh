@@ -39,7 +39,7 @@ export function FileListView(props: Props) {
       setScrollTop(event.currentTarget.scrollTop)
       setViewportHeight(event.currentTarget.clientHeight)
     }}>
-      <Table>
+      <Table containerClassName="overflow-visible">
         <TableHeader>
           <TableRow>
             <TableHead className="w-8" />
