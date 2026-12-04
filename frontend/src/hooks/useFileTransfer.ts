@@ -30,6 +30,8 @@ export interface FileInfo {
   size: number
   modified: string
   isDir: boolean
+  permissions?: string
+  owner?: string
 }
 
 function mapFileEntry(file: FileEntry): FileInfo {
@@ -39,6 +41,8 @@ function mapFileEntry(file: FileEntry): FileInfo {
     size: file.size,
     modified: file.mod_time,
     isDir: file.is_dir,
+    permissions: file.permissions ?? '',
+    owner: file.owner ?? '',
   }
 }
 

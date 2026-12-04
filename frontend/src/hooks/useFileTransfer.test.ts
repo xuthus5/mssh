@@ -18,7 +18,7 @@ describe('useFileTransfer', () => {
 
   it('listFiles sets files from service', async () => {
     const files = [
-      { name: 'readme.md', path: '/readme.md', size: 100, is_dir: false, mod_time: '2024-01-01' },
+      { name: 'readme.md', path: '/readme.md', size: 100, is_dir: false, mod_time: '2024-01-01', permissions: '-rw-r--r--', owner: '1000:1000' },
       { name: 'src', path: '/src', size: 0, is_dir: true, mod_time: '2024-01-01' },
     ]
     __registerHandler('github.com/xuthus5/mssh/internal/service.FileService.ListDir', async () => files)
@@ -29,6 +29,8 @@ describe('useFileTransfer', () => {
     expect(result.current.files).toHaveLength(2)
     expect(result.current.files[0].name).toBe('readme.md')
     expect(result.current.files[0].isDir).toBe(false)
+    expect(result.current.files[0].permissions).toBe('-rw-r--r--')
+    expect(result.current.files[0].owner).toBe('1000:1000')
     expect(result.current.files[1].name).toBe('src')
     expect(result.current.files[1].isDir).toBe(true)
     expect(result.current.currentPath).toBe('/')
@@ -43,7 +45,7 @@ describe('useFileTransfer', () => {
     let files: Awaited<ReturnType<typeof result.current.loadDirectory>> = []
     await act(async () => { files = await result.current.loadDirectory('/src') })
 
-    expect(files).toEqual([{ name: 'main.go', path: '/src/main.go', size: 100, isDir: false, modified: '2026-07-19' }])
+    expect(files).toEqual([{ name: 'main.go', path: '/src/main.go', size: 100, isDir: false, modified: '2026-07-19', permissions: '', owner: '' }])
     expect(result.current.currentPath).toBe('/')
   })
 

@@ -126,15 +126,28 @@ func TestListDir_WithFiles(t *testing.T) {
 			assert.False(t, e.IsDir)
 			assert.Equal(t, int64(5), e.Size)
 			assert.Equal(t, "/testfile.txt", e.Path)
+			assert.Equal(t, "-rw-r--r--", e.Permissions)
+			assert.Equal(t, "65534:65534", e.Owner)
 		}
 		if e.Name == "testdir" {
 			foundDir = true
 			assert.True(t, e.IsDir)
 			assert.Equal(t, "/testdir", e.Path)
+			assert.Equal(t, "drwxr-xr-x", e.Permissions)
+			assert.Equal(t, "65534:65534", e.Owner)
 		}
 	}
 	assert.True(t, foundFile, "expected testfile.txt in listing")
 	assert.True(t, foundDir, "expected testdir in listing")
+}
+
+func TestFileOwnerFallsBackWhenSysIsNotSFTPFileStat(t *testing.T) {
+	localPath := filepath.Join(t.TempDir(), "local.txt")
+	require.NoError(t, os.WriteFile(localPath, []byte("data"), 0o600))
+	info, err := os.Stat(localPath)
+	require.NoError(t, err)
+
+	assert.Empty(t, fileOwner(info))
 }
 
 func TestListDir_Subdirectory(t *testing.T) {

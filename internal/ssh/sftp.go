@@ -18,11 +18,13 @@ import (
 type SFTPClient = sftp.Client
 
 type FileEntry struct {
-	Name    string `json:"name"`
-	Path    string `json:"path"`
-	Size    int64  `json:"size"`
-	IsDir   bool   `json:"is_dir"`
-	ModTime string `json:"mod_time"`
+	Name        string `json:"name"`
+	Path        string `json:"path"`
+	Size        int64  `json:"size"`
+	IsDir       bool   `json:"is_dir"`
+	ModTime     string `json:"mod_time"`
+	Permissions string `json:"permissions,omitempty"`
+	Owner       string `json:"owner,omitempty"`
 }
 
 type ProgressFn func(bytesTransferred, totalBytes int64)
@@ -35,14 +37,24 @@ func ListDir(client *sftp.Client, path string) ([]FileEntry, error) {
 	files := make([]FileEntry, 0, len(entries))
 	for _, e := range entries {
 		files = append(files, FileEntry{
-			Name:    e.Name(),
-			Path:    remotePathJoin(path, e.Name()),
-			Size:    e.Size(),
-			IsDir:   e.IsDir(),
-			ModTime: e.ModTime().Format("2006-01-02 15:04:05"),
+			Name:        e.Name(),
+			Path:        remotePathJoin(path, e.Name()),
+			Size:        e.Size(),
+			IsDir:       e.IsDir(),
+			ModTime:     e.ModTime().Format("2006-01-02 15:04:05"),
+			Permissions: e.Mode().String(),
+			Owner:       fileOwner(e),
 		})
 	}
 	return files, nil
+}
+
+func fileOwner(info os.FileInfo) string {
+	stat, ok := info.Sys().(*sftp.FileStat)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", stat.UID, stat.GID)
 }
 
 func UploadFile(client *sftp.Client, src, dst string, onProgress ProgressFn) error {

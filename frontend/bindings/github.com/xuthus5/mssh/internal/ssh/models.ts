@@ -15,6 +15,8 @@ export class FileEntry {
     "size": number;
     "is_dir": boolean;
     "mod_time": string;
+    "permissions"?: string;
+    "owner"?: string;
 
     /** Creates a new FileEntry instance. */
     constructor($$source: Partial<FileEntry> = {}) {
