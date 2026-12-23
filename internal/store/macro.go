@@ -9,9 +9,13 @@ import (
 )
 
 func CreateMacro(db *sql.DB, m model.Macro) (*model.Macro, error) {
+	groupID, err := resolveMacroGroupID(db, m.GroupID)
+	if err != nil {
+		return nil, fmt.Errorf("create macro: %w", err)
+	}
 	result, err := db.Exec(
-		"INSERT INTO macros (name, command, shortcut, delay_ms, sort_order) VALUES (?, ?, ?, ?, ?)",
-		m.Name, m.Command, m.Shortcut, m.DelayMs, m.SortOrder,
+		"INSERT INTO macros (name, command, shortcut, delay_ms, group_id, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+		m.Name, m.Command, m.Shortcut, m.DelayMs, groupID, m.SortOrder,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create macro: %w", err)
@@ -21,13 +25,16 @@ func CreateMacro(db *sql.DB, m model.Macro) (*model.Macro, error) {
 		return nil, fmt.Errorf("create macro: last insert id: %w", err)
 	}
 	m.ID = id
+	m.GroupID = groupID
 	m.CreatedAt = time.Now()
 	return &m, nil
 }
 
 //nolint:dupl // CRUD pattern
 func ListMacros(db *sql.DB) ([]model.Macro, error) {
-	rows, err := db.Query("SELECT id, name, command, shortcut, delay_ms, sort_order, created_at FROM macros ORDER BY sort_order")
+	rows, err := db.Query(`SELECT m.id, m.name, m.command, COALESCE(m.shortcut, ''), m.delay_ms,
+		COALESCE(m.group_id, (SELECT id FROM macro_groups WHERE is_default = 1 ORDER BY id LIMIT 1), 0),
+		m.sort_order, m.created_at FROM macros m ORDER BY m.sort_order, m.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list macros: %w", err)
 	}
@@ -36,7 +43,7 @@ func ListMacros(db *sql.DB) ([]model.Macro, error) {
 	for rows.Next() {
 		var m model.Macro
 		var createdAt string
-		err := rows.Scan(&m.ID, &m.Name, &m.Command, &m.Shortcut, &m.DelayMs, &m.SortOrder, &createdAt)
+		err := rows.Scan(&m.ID, &m.Name, &m.Command, &m.Shortcut, &m.DelayMs, &m.GroupID, &m.SortOrder, &createdAt)
 		if err != nil {
 			return nil, fmt.Errorf("scan macro: %w", err)
 		}
@@ -53,9 +60,13 @@ func ListMacros(db *sql.DB) ([]model.Macro, error) {
 }
 
 func UpdateMacro(db *sql.DB, m model.Macro) error {
-	_, err := db.Exec(
-		"UPDATE macros SET name=?, command=?, shortcut=?, delay_ms=?, sort_order=? WHERE id=?",
-		m.Name, m.Command, m.Shortcut, m.DelayMs, m.SortOrder, m.ID,
+	groupID, err := resolveMacroGroupID(db, m.GroupID)
+	if err != nil {
+		return fmt.Errorf("update macro: %w", err)
+	}
+	_, err = db.Exec(
+		"UPDATE macros SET name=?, command=?, shortcut=?, delay_ms=?, group_id=?, sort_order=? WHERE id=?",
+		m.Name, m.Command, m.Shortcut, m.DelayMs, groupID, m.SortOrder, m.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("update macro: %w", err)
@@ -69,4 +80,23 @@ func DeleteMacro(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete macro: %w", err)
 	}
 	return nil
+}
+
+func resolveMacroGroupID(db *sql.DB, groupID int64) (int64, error) {
+	if groupID <= 0 {
+		return DefaultMacroGroupID(db)
+	}
+	var resolved int64
+	if err := db.QueryRow("SELECT id FROM macro_groups WHERE id = ?", groupID).Scan(&resolved); err != nil {
+		return 0, fmt.Errorf("resolve macro group: %w", err)
+	}
+	return resolved, nil
+}
+
+func DefaultMacroGroupID(db *sql.DB) (int64, error) {
+	var id int64
+	if err := db.QueryRow("SELECT id FROM macro_groups WHERE is_default = 1 ORDER BY id LIMIT 1").Scan(&id); err != nil {
+		return 0, fmt.Errorf("find default macro group: %w", err)
+	}
+	return id, nil
 }

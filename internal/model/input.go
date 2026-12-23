@@ -74,15 +74,22 @@ type MacroInput struct {
 	Command   string `json:"command"`
 	Shortcut  string `json:"shortcut"`
 	DelayMs   int    `json:"delay_ms"`
+	GroupID   int64  `json:"group_id"`
 	SortOrder int    `json:"sort_order"`
 }
 
 func (input MacroInput) Macro() Macro {
-	return Macro{ID: input.ID, Name: input.Name, Command: input.Command, Shortcut: input.Shortcut, DelayMs: input.DelayMs, SortOrder: input.SortOrder}
+	return Macro{ID: input.ID, Name: input.Name, Command: input.Command, Shortcut: input.Shortcut, DelayMs: input.DelayMs, GroupID: input.GroupID, SortOrder: input.SortOrder}
 }
 
 func MacroInputFrom(macro Macro) MacroInput {
-	return MacroInput{ID: macro.ID, Name: macro.Name, Command: macro.Command, Shortcut: macro.Shortcut, DelayMs: macro.DelayMs, SortOrder: macro.SortOrder}
+	return MacroInput{ID: macro.ID, Name: macro.Name, Command: macro.Command, Shortcut: macro.Shortcut, DelayMs: macro.DelayMs, GroupID: macro.GroupID, SortOrder: macro.SortOrder}
+}
+
+type MacroGroupInput struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sort_order"`
 }
 
 type ThemeDefinitionInput struct {

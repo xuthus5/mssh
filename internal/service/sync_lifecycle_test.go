@@ -36,4 +36,9 @@ func TestResetLocalDataPreservesSettingsAndCreatesRecoveryPoint(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, events, 1)
 	assert.Equal(t, "reset", events[0].Action)
+	groups, err := store.ListMacroGroups(db)
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	assert.True(t, groups[0].IsDefault)
+	assert.Equal(t, model.DefaultMacroGroupName, groups[0].Name)
 }

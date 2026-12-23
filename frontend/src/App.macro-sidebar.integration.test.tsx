@@ -18,7 +18,9 @@ vi.mock('@/hooks/useThemeCatalog', () => ({
   useThemeCatalog: () => ({ colorMode: 'dark', setColorMode: vi.fn(async () => {}) }),
 }))
 vi.mock('@/components/session/SessionTree', () => ({ default: () => <div>session tree</div> }))
-vi.mock('@/components/session/QuickCommands', () => ({ default: () => <div data-testid="macro-sidebar">macro sidebar</div> }))
+vi.mock('@/components/macro/MacroCatalogPanel', () => ({
+  MacroCatalogPanel: (props: { sourceLabel: string }) => <div data-testid="macro-sidebar">{props.sourceLabel}</div>,
+}))
 vi.mock('@/components/session/SessionAssetCenter', () => ({ SessionAssetCenter: () => <div>会话资产工作区</div> }))
 vi.mock('@/components/layout/SidebarDialogs', () => ({ SidebarDialogs: () => null }))
 vi.mock('@/components/layout/StatusBar', () => ({ default: () => null }))
@@ -92,7 +94,7 @@ describe('App macro sidebar integration', () => {
     expect(terminalLayer).toHaveAttribute('aria-hidden', 'false')
     expect(terminalLayer).not.toHaveAttribute('inert')
     expect(within(terminalLayer).getByTestId('file-panel')).toBeInTheDocument()
-    expect(screen.getByTestId('macro-sidebar')).toBeInTheDocument()
+    expect(within(screen.getByRole('complementary')).getByTestId('macro-sidebar')).toHaveTextContent('sidebar-macros')
     expect(screen.getByRole('complementary')).toHaveAttribute('aria-labelledby', 'workspace-tab-macros')
     expect(document.getElementById('workspace-panel')).toHaveAttribute('aria-hidden', 'true')
 

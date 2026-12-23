@@ -68,6 +68,8 @@ export {
     KeyType,
     ListeningPortInfo,
     Macro,
+    MacroGroup,
+    MacroGroupInput,
     MacroInput,
     ModelsDevCatalog,
     ModelsDevModel,

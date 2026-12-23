@@ -58,7 +58,7 @@ function useSaveHistoryMacro(command: string | null, onClose: () => void) {
     setError('')
     try {
       const input = {
-        id: 0, name: macroName, command, shortcut: '', delay_ms: 0, sort_order: 0,
+        id: 0, name: macroName, command, shortcut: '', group_id: 0, delay_ms: 0, sort_order: 0,
       } satisfies MacroInput
       await runMacroMutation(async () => { await MacroService.Create(input) })
       emitMacroCatalogChanged(source)

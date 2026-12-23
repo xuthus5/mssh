@@ -76,7 +76,7 @@ The desktop app has an authenticated unified local IPC transport available for r
 
 ### Automation
 
-- Macros for repeatable command sequences
+- Grouped multiline macros with a unified tree editor; scripts are sent as one block with a single trailing Enter when missing
 - SSH key generation and key management
 - Port forwarding for local, remote, and dynamic tunnels
 - Session recording and playback

@@ -79,6 +79,7 @@ describe('CommandHistoryPanel', () => {
       name: '检查状态',
       command: 'git status',
       shortcut: '',
+      group_id: 0,
       delay_ms: 0,
       sort_order: 0,
     }))

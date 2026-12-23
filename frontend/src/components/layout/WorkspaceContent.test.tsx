@@ -14,6 +14,7 @@ vi.mock('@/components/layout/OverviewContent', () => ({
 vi.mock('@/lib/wails', () => ({
   MacroService: {
     List: (...args: unknown[]) => listMacros(...args),
+    ListGroups: vi.fn(async () => [{ id: 1, name: '默认分组', is_default: true, sort_order: 0 }]),
     Execute: (...args: unknown[]) => executeMacro(...args),
     Delete: (...args: unknown[]) => deleteMacro(...args),
   },
@@ -122,7 +123,7 @@ describe('MacrosWorkspace execute path', () => {
     listMacros.mockReset()
     executeMacro.mockReset()
     deleteMacro.mockReset().mockResolvedValue(undefined)
-    listMacros.mockResolvedValue([{ id: 7, name: 'Uptime', shortcut: '', command: 'uptime' }])
+    listMacros.mockResolvedValue([{ id: 7, name: 'Uptime', shortcut: '', command: 'uptime', group_id: 1 }])
     executeMacro.mockResolvedValue(undefined)
     useAppStore.setState({
       activeSurface: { type: 'workspace', id: 'macros' },
@@ -145,13 +146,12 @@ describe('MacrosWorkspace execute path', () => {
   it('shows macro list failures inline without toast', async () => {
     listMacros.mockRejectedValueOnce(new Error('list macros failed'))
     render(<WorkspaceContent />)
-    expect(await screen.findByText('list macros failed')).toBeInTheDocument()
-    expect(await screen.findByText('宏加载失败')).toBeInTheDocument()
+    expect(await screen.findByText('宏加载失败: list macros failed')).toBeInTheDocument()
     expect(toast).not.toHaveBeenCalled()
   })
 
   it('shows macro delete failures inline without toast', async () => {
-    listMacros.mockResolvedValueOnce([{ id: 1, name: 'Uptime', shortcut: '', command: 'uptime' }])
+    listMacros.mockResolvedValueOnce([{ id: 1, name: 'Uptime', shortcut: '', command: 'uptime', group_id: 1 }])
     deleteMacro.mockRejectedValueOnce(new Error('delete macros failed'))
     const user = userEvent.setup()
     render(<WorkspaceContent />)
@@ -173,55 +173,55 @@ describe('MacrosWorkspace execute path', () => {
   })
 
   it('prevents duplicate manual macro refreshes while keeping the current list visible', async () => {
-    let resolveRefresh: ((items: Array<{ id: number; name: string; command: string }>) => void) | undefined
+    let resolveRefresh: ((items: Array<{ id: number; name: string; command: string; group_id: number }>) => void) | undefined
     listMacros.mockReset()
-      .mockResolvedValueOnce([{ id: 0, name: 'initial macro', command: 'initial' }])
+      .mockResolvedValueOnce([{ id: 0, name: 'initial macro', command: 'initial', group_id: 1 }])
       .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve }))
     render(<WorkspaceContent />)
     expect(await screen.findByText('initial macro')).toBeInTheDocument()
-    const refresh = screen.getByRole('button', { name: '刷新' })
+    const refresh = screen.getByRole('button', { name: '刷新宏目录' })
     await userEvent.click(refresh)
     expect(refresh).toBeDisabled()
     expect(screen.getByText('initial macro')).toBeInTheDocument()
     await userEvent.click(refresh)
     expect(listMacros).toHaveBeenCalledTimes(2)
-    await act(async () => { resolveRefresh?.([{ id: 2, name: 'new macro', command: 'new' }]) })
+    await act(async () => { resolveRefresh?.([{ id: 2, name: 'new macro', command: 'new', group_id: 1 }]) })
     expect(await screen.findByText('new macro')).toBeInTheDocument()
   })
 
   it('rejects same-frame duplicate macro refreshes before loading state renders', async () => {
-    const refresh = deferred<Array<{ id: number; name: string; command: string }>>()
+    const refresh = deferred<Array<{ id: number; name: string; command: string; group_id: number }>>()
     listMacros.mockReset()
-      .mockResolvedValueOnce([{ id: 0, name: 'initial macro', command: 'initial' }])
+      .mockResolvedValueOnce([{ id: 0, name: 'initial macro', command: 'initial', group_id: 1 }])
       .mockImplementationOnce(() => refresh.promise)
     render(<WorkspaceContent />)
     expect(await screen.findByText('initial macro')).toBeInTheDocument()
 
-    const refreshButton = screen.getByRole('button', { name: '刷新' })
+    const refreshButton = screen.getByRole('button', { name: '刷新宏目录' })
     act(() => {
       fireEvent.click(refreshButton)
       fireEvent.click(refreshButton)
     })
 
     expect(listMacros).toHaveBeenCalledTimes(2)
-    await act(async () => refresh.resolve([{ id: 2, name: 'new macro', command: 'new' }]))
+    await act(async () => refresh.resolve([{ id: 2, name: 'new macro', command: 'new', group_id: 1 }]))
   })
 
   it('waits for an active macro refresh before deleting and reloads afterward', async () => {
-    const refresh = deferred<Array<{ id: number; name: string; command: string }>>()
+    const refresh = deferred<Array<{ id: number; name: string; command: string; group_id: number }>>()
     listMacros.mockReset()
-      .mockResolvedValueOnce([{ id: 7, name: 'Uptime', command: 'uptime' }])
+      .mockResolvedValueOnce([{ id: 7, name: 'Uptime', command: 'uptime', group_id: 1 }])
       .mockImplementationOnce(() => refresh.promise)
       .mockResolvedValueOnce([])
     render(<WorkspaceContent />)
     expect(await screen.findByText('Uptime')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
+    fireEvent.click(screen.getByRole('button', { name: '刷新宏目录' }))
     fireEvent.click(screen.getByRole('button', { name: '删除 Uptime' }))
     await waitFor(() => expect(deleteMacro).not.toHaveBeenCalled())
     await waitFor(() => expect(useMacroMutationState.getState().busy).toBe(true))
 
-    await act(async () => refresh.resolve([{ id: 7, name: 'Uptime', command: 'uptime' }]))
+    await act(async () => refresh.resolve([{ id: 7, name: 'Uptime', command: 'uptime', group_id: 1 }]))
     await waitFor(() => expect(deleteMacro).toHaveBeenCalledWith(7))
     await waitFor(() => expect(listMacros).toHaveBeenCalledTimes(3))
   })

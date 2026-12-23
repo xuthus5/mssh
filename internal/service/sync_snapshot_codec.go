@@ -109,7 +109,7 @@ func validateSnapshot(db *sql.DB, data ExportData) error {
 			return err
 		}
 	}
-	return nil
+	return validateSnapshotMacroReferences(data.Tables["macro_groups"], data.Tables["macros"])
 }
 
 func validateSnapshotTable(table string, rows []map[string]any) error {
@@ -122,6 +122,13 @@ func validateSnapshotTable(table string, rows []map[string]any) error {
 		return validateSnapshotSessions(rows)
 	case "settings":
 		return validateSnapshotSettings(rows)
+	case "macro_groups":
+		return validateSnapshotMacroGroups(rows)
+	case "macros":
+		if len(rows) == 0 {
+			return nil
+		}
+		return validateSnapshotMacros(rows)
 	default:
 		return nil
 	}

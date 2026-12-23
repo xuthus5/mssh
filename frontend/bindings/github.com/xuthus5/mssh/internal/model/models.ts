@@ -2380,6 +2380,7 @@ export class Macro {
     "command": string;
     "shortcut": string;
     "delay_ms": number;
+    "group_id": number;
     "sort_order": number;
     "created_at": string;
 
@@ -2400,6 +2401,9 @@ export class Macro {
         if (!("delay_ms" in $$source)) {
             this["delay_ms"] = 0;
         }
+        if (!("group_id" in $$source)) {
+            this["group_id"] = 0;
+        }
         if (!("sort_order" in $$source)) {
             this["sort_order"] = 0;
         }
@@ -2419,12 +2423,83 @@ export class Macro {
     }
 }
 
+export class MacroGroup {
+    "id": number;
+    "name": string;
+    "is_default": boolean;
+    "sort_order": number;
+    "created_at": string;
+    "updated_at": string;
+
+    /** Creates a new MacroGroup instance. */
+    constructor($$source: Partial<MacroGroup> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("is_default" in $$source)) {
+            this["is_default"] = false;
+        }
+        if (!("sort_order" in $$source)) {
+            this["sort_order"] = 0;
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MacroGroup instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MacroGroup {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MacroGroup($$parsedSource as Partial<MacroGroup>);
+    }
+}
+
+export class MacroGroupInput {
+    "id": number;
+    "name": string;
+    "sort_order": number;
+
+    /** Creates a new MacroGroupInput instance. */
+    constructor($$source: Partial<MacroGroupInput> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("sort_order" in $$source)) {
+            this["sort_order"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MacroGroupInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MacroGroupInput {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MacroGroupInput($$parsedSource as Partial<MacroGroupInput>);
+    }
+}
+
 export class MacroInput {
     "id": number;
     "name": string;
     "command": string;
     "shortcut": string;
     "delay_ms": number;
+    "group_id": number;
     "sort_order": number;
 
     /** Creates a new MacroInput instance. */
@@ -2443,6 +2518,9 @@ export class MacroInput {
         }
         if (!("delay_ms" in $$source)) {
             this["delay_ms"] = 0;
+        }
+        if (!("group_id" in $$source)) {
+            this["group_id"] = 0;
         }
         if (!("sort_order" in $$source)) {
             this["sort_order"] = 0;

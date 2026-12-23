@@ -106,6 +106,9 @@ func InitializeSchema(db *sql.DB) error {
 	if err = initializeSessionStartupCommandSchema(tx); err != nil {
 		return fmt.Errorf("initialize schema: session startup command: %w", err)
 	}
+	if err = initializeMacroGroupSchema(tx); err != nil {
+		return fmt.Errorf("initialize schema: macro groups: %w", err)
+	}
 	if err = initializeDefaultFolder(tx); err != nil {
 		return err
 	}

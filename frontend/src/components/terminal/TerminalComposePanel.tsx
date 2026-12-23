@@ -183,7 +183,7 @@ export function TerminalComposePanel({ open, terminalID, sessionID, onClose }: P
     terminal.focus()
   }, [content, setError, terminalID])
   const executeMacro = useCallback(async (macro: MacroItem) => {
-    const succeeded = await run(async () => { await MacroService.Execute(terminalID, commandWithEnter(macro.command)) }, t('宏执行失败'))
+    const succeeded = await run(async () => { await MacroService.Execute(terminalID, macro.command) }, t('宏执行失败'))
     if (!succeeded) return
     recordCommand(sessionID, macro.command)
     useAppStore.getState().terminalPool.get(terminalID)?.terminal.focus()

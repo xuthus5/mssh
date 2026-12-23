@@ -112,13 +112,16 @@ func (s *SyncService) clearSynchronizedData() error {
 	if _, err := tx.Exec("UPDATE session_logs SET session_id = NULL"); err != nil {
 		return fmt.Errorf("detach session logs: %w", err)
 	}
-	for _, table := range []string{"tunnels", "session_tags", "sessions", "asset_tags", "asset_projects", "asset_environments", "ssh_keys", "session_folders", "macros", "serial_ports"} {
+	for _, table := range []string{"tunnels", "session_tags", "sessions", "asset_tags", "asset_projects", "asset_environments", "ssh_keys", "session_folders", "macros", "macro_groups", "serial_ports"} {
 		if _, err := tx.Exec("DELETE FROM " + table); err != nil {
 			return fmt.Errorf("clear %s: %w", table, err)
 		}
 	}
 	if _, err := tx.Exec("INSERT INTO session_folders (name, is_default) VALUES ('默认分组', 1)"); err != nil {
 		return fmt.Errorf("recreate default folder: %w", err)
+	}
+	if _, err := tx.Exec("INSERT INTO macro_groups (name, is_default) VALUES (?, 1)", model.DefaultMacroGroupName); err != nil {
+		return fmt.Errorf("recreate default macro group: %w", err)
 	}
 	return tx.Commit()
 }

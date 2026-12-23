@@ -1,13 +1,10 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"sort"
 	"strings"
@@ -30,9 +27,9 @@ const (
 
 var errSyncOperationRunning = errors.New("sync operation is already running")
 
-var backupTables = []string{"session_folders", "ssh_keys", "asset_environments", "asset_projects", "asset_tags", "sessions", "session_tags", "tunnels", "macros", "serial_ports", "settings", "themes", "terminal_theme_profiles", "transfer_jobs"}
+var backupTables = []string{"session_folders", "ssh_keys", "asset_environments", "asset_projects", "asset_tags", "sessions", "session_tags", "tunnels", "macro_groups", "macros", "serial_ports", "settings", "themes", "terminal_theme_profiles", "transfer_jobs"}
 
-var backupDeleteOrder = []string{"transfer_jobs", "terminal_theme_profiles", "themes", "tunnels", "session_tags", "sessions", "asset_tags", "asset_projects", "asset_environments", "ssh_keys", "session_folders", "macros", "serial_ports", "settings"}
+var backupDeleteOrder = []string{"transfer_jobs", "terminal_theme_profiles", "themes", "tunnels", "session_tags", "sessions", "asset_tags", "asset_projects", "asset_environments", "ssh_keys", "session_folders", "macros", "macro_groups", "serial_ports", "settings"}
 
 type SyncService struct {
 	db                        *sql.DB
@@ -173,29 +170,6 @@ func snapshotFromTables(querier tableQuerier) (ExportData, error) {
 		tables[table] = rows
 	}
 	return ExportData{Tables: tables}, nil
-}
-
-func decodeSnapshot(content []byte, data *ExportData) error {
-	*data = ExportData{}
-	decoder := json.NewDecoder(bytes.NewReader(content))
-	decoder.UseNumber()
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(data); err != nil {
-		return fmt.Errorf("decode snapshot: %w", err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return errors.New("decode snapshot: trailing JSON value")
-	}
-	for _, table := range backupTables {
-		if _, ok := data.Tables[table]; !ok {
-			return fmt.Errorf("snapshot table %s is required", table)
-		}
-	}
-	if err := normalizeSnapshotNumbers(data); err != nil {
-		return err
-	}
-	return nil
 }
 
 func (s *SyncService) restore(data ExportData) error {

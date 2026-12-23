@@ -77,7 +77,7 @@ async function addMacro(
 ) {
   try {
     await runMacroMutation(async () => {
-      const input = { name: item.name, command: item.command, shortcut: item.shortcut, id: 0, delay_ms: 0, sort_order: 0 } satisfies MacroInput
+      const input = { name: item.name, command: item.command, shortcut: item.shortcut, id: 0, group_id: 0, delay_ms: 0, sort_order: 0 } satisfies MacroInput
       const result = await MacroService.Create(input)
       context.update((items) => [...items, { id: String(result?.id ?? ''), name: result?.name ?? item.name, shortcut: result?.shortcut ?? item.shortcut, command: result?.command ?? item.command }])
       context.setFailure(null)

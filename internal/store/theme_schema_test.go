@@ -101,12 +101,21 @@ var expectedFinalSchemaSQL = map[string]string{
 		remote_port INTEGER,
 		created_at TEXT NOT NULL DEFAULT (datetime('now'))
 	)`,
+	"macro_groups": `CREATE TABLE macro_groups (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE,
+		is_default INTEGER NOT NULL DEFAULT 0,
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL DEFAULT (datetime('now')),
+		updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+	)`,
 	"macros": `CREATE TABLE macros (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL,
 		command TEXT NOT NULL,
 		shortcut TEXT,
 		delay_ms INTEGER NOT NULL DEFAULT 0,
+		group_id INTEGER NOT NULL DEFAULT 1 REFERENCES macro_groups(id) ON DELETE RESTRICT,
 		sort_order INTEGER NOT NULL DEFAULT 0,
 		created_at TEXT NOT NULL DEFAULT (datetime('now'))
 	)`,

@@ -15,8 +15,18 @@ export function Create(input: model$0.MacroInput): $CancellablePromise<model$0.M
     });
 }
 
+export function CreateGroup(input: model$0.MacroGroupInput): $CancellablePromise<model$0.MacroGroup | null> {
+    return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.CreateGroup", input).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 export function Delete(id: number): $CancellablePromise<void> {
     return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.Delete", id);
+}
+
+export function DeleteGroup(id: number): $CancellablePromise<void> {
+    return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.DeleteGroup", id);
 }
 
 export function Execute(terminalID: string, command: string): $CancellablePromise<void> {
@@ -25,7 +35,13 @@ export function Execute(terminalID: string, command: string): $CancellablePromis
 
 export function List(): $CancellablePromise<model$0.Macro[]> {
     return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.List").then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
+    });
+}
+
+export function ListGroups(): $CancellablePromise<model$0.MacroGroup[]> {
+    return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.ListGroups").then(($result: any) => {
+        return $$createType5($result);
     });
 }
 
@@ -33,7 +49,14 @@ export function Update(input: model$0.MacroInput): $CancellablePromise<void> {
     return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.Update", input);
 }
 
+export function UpdateGroup(input: model$0.MacroGroupInput): $CancellablePromise<void> {
+    return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.UpdateGroup", input);
+}
+
 // Private type creation functions
 const $$createType0 = model$0.Macro.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $Create.Array($$createType0);
+const $$createType2 = model$0.MacroGroup.createFrom;
+const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = $Create.Array($$createType0);
+const $$createType5 = $Create.Array($$createType2);

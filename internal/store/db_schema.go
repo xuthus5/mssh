@@ -99,16 +99,6 @@ const tunnelsTableSQL = `CREATE TABLE IF NOT EXISTS tunnels (
 	created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`
 
-const macrosTableSQL = `CREATE TABLE IF NOT EXISTS macros (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	name TEXT NOT NULL,
-	command TEXT NOT NULL,
-	shortcut TEXT,
-	delay_ms INTEGER NOT NULL DEFAULT 0,
-	sort_order INTEGER NOT NULL DEFAULT 0,
-	created_at TEXT NOT NULL DEFAULT (datetime('now'))
-)`
-
 const commandHistoryTableSQL = `CREATE TABLE IF NOT EXISTS command_history (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -270,7 +260,7 @@ var finalSchemaStatements = []schemaStatement{
 	{name: "asset_tags", sql: assetTagsTableSQL}, {name: "sessions", sql: sessionsTableSQL}, {name: "session_tags", sql: sessionTagsTableSQL},
 	{name: "serial_ports", sql: serialPortsTableSQL},
 	{name: "session_tags_tag_idx", sql: "CREATE INDEX IF NOT EXISTS session_tags_tag_idx ON session_tags(tag_id, session_id)"},
-	{name: "tunnels", sql: tunnelsTableSQL}, {name: "macros", sql: macrosTableSQL}, {name: "command_history", sql: commandHistoryTableSQL},
+	{name: "tunnels", sql: tunnelsTableSQL}, {name: "macro_groups", sql: macroGroupsTableSQL}, {name: "macros", sql: macrosTableSQL}, {name: "command_history", sql: commandHistoryTableSQL},
 	{name: "command_history_session_id_idx", sql: "CREATE INDEX IF NOT EXISTS command_history_session_id_idx ON command_history(session_id, id DESC)"},
 	{name: "session_logs", sql: logsTableSQL}, {name: "transfer_jobs", sql: transferJobsTableSQL}, {name: "audit_events", sql: auditEventsTableSQL},
 	{name: "audit_events_action_idx", sql: "CREATE INDEX IF NOT EXISTS audit_events_action_idx ON audit_events(action, created_at DESC)"},

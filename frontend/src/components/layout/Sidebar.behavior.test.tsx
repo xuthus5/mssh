@@ -18,9 +18,14 @@ const workspace = vi.hoisted(() => ({
 }))
 const macroService = vi.hoisted(() => ({
   List: vi.fn(),
+  ListGroups: vi.fn(),
   Execute: vi.fn(),
   Create: vi.fn(),
+  Update: vi.fn(),
   Delete: vi.fn(),
+  CreateGroup: vi.fn(),
+  UpdateGroup: vi.fn(),
+  DeleteGroup: vi.fn(),
 }))
 const logger = vi.hoisted(() => ({ debug: vi.fn(), error: vi.fn() }))
 
@@ -76,9 +81,14 @@ describe('Sidebar behavior', () => {
     Object.assign(workspace, { folders: [...folders], sessions: [...sessions], loading: false, error: '' })
     for (const value of Object.values(workspace)) if (typeof value === 'function' && 'mockClear' in value) value.mockClear()
     macroService.List.mockReset().mockResolvedValue([])
+    macroService.ListGroups.mockReset().mockResolvedValue([{ id: 1, name: '默认分组', is_default: true, sort_order: 0, created_at: '', updated_at: '' }])
     macroService.Execute.mockReset().mockResolvedValue(undefined)
     macroService.Create.mockReset().mockResolvedValue(null)
+    macroService.Update.mockReset().mockResolvedValue(undefined)
     macroService.Delete.mockReset().mockResolvedValue(undefined)
+    macroService.CreateGroup.mockReset().mockResolvedValue(null)
+    macroService.UpdateGroup.mockReset().mockResolvedValue(undefined)
+    macroService.DeleteGroup.mockReset().mockResolvedValue(undefined)
     logger.debug.mockClear()
     logger.error.mockClear()
     useAppStore.setState({ tabs: [], activeSurface: { type: 'workspace', id: 'sessions' }, activePaneId: null, workspaceTab: 'sessions', overviewSection: 'sessions', overviewReturnSurface: null, sessionTreeExpandedFolderIDs: [] })
@@ -235,7 +245,12 @@ describe('Sidebar behavior', () => {
 
   it('loads, executes, creates, and deletes macros with failure handling', async () => {
     const user = userEvent.setup()
-    macroService.List.mockResolvedValue([{ id: 1, name: 'Initial', shortcut: 'Ctrl+I', command: 'initial' }])
+    const initial = { id: 1, name: 'Initial', shortcut: 'Ctrl+I', command: 'initial', group_id: 1 }
+    const created = { id: 2, name: 'Created', shortcut: '', command: 'echo one\necho two', group_id: 1 }
+    macroService.List.mockReset()
+      .mockResolvedValueOnce([initial])
+      .mockResolvedValueOnce([initial, created])
+      .mockResolvedValueOnce([initial])
     useAppStore.setState({
       workspaceTab: 'macros',
       tabs: [{ id: 'tab-1', title: 'Terminal', type: 'terminal', terminalId: 'term-1', sessionId: 1, splitPaneIDs: ['term-1', 'pane-1'] }],
@@ -245,54 +260,47 @@ describe('Sidebar behavior', () => {
     })
     render(<Sidebar />)
     expect(await screen.findByText('Initial')).toBeInTheDocument()
-    const quickCommands = screen.getByText('快捷命令').parentElement?.parentElement
-    if (!quickCommands) throw new Error('quick commands were not rendered')
 
-    await user.click(screen.getByText('Initial'))
+    await user.click(screen.getByRole('button', { name: '执行宏 Initial' }))
     expect(macroService.Execute).toHaveBeenCalledWith('pane-1', 'initial')
     useAppStore.setState({ activeSurface: { type: 'workspace', id: 'macros' } })
-    await user.click(screen.getByText('Initial'))
+    await user.click(screen.getByRole('button', { name: '执行宏 Initial' }))
     expect(macroService.Execute).toHaveBeenCalledTimes(1)
 
-    macroService.Create.mockResolvedValueOnce({ id: 2, name: 'Created', shortcut: '', command: 'created' })
-    await user.click(within(quickCommands).getAllByRole('button')[0])
-    await user.type(screen.getByPlaceholderText('名称'), 'Created')
-    await user.type(screen.getByPlaceholderText('命令'), 'created')
-    await user.click(screen.getByRole('button', { name: '添加' }))
+    macroService.Create.mockResolvedValueOnce(created)
+    await user.click(screen.getByRole('button', { name: '添加宏' }))
+    await user.type(screen.getByLabelText('名称'), 'Created')
+    await user.type(screen.getByLabelText('命令'), 'echo one{shift>}{enter}{/shift}echo two')
+    await user.click(screen.getByRole('button', { name: '创建' }))
     expect(await screen.findByText('Created')).toBeInTheDocument()
-    const initialRow = screen.getByText('Initial').closest<HTMLElement>('[draggable="true"]')
-    if (!initialRow) throw new Error('initial macro row was not rendered')
-    await user.click(within(initialRow).getByRole('button'))
-    await waitFor(() => expect(screen.queryByText('Initial')).not.toBeInTheDocument())
+    expect(macroService.Create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Created', command: 'echo one\necho two', group_id: 1,
+    }))
+    await user.click(screen.getByRole('button', { name: '删除 Created' }))
+    await waitFor(() => expect(screen.queryByText('Created')).not.toBeInTheDocument())
 
     const unhandledRejection = vi.fn()
     window.addEventListener('unhandledrejection', unhandledRejection)
     useToastStore.setState({ toasts: [] })
     macroService.Create.mockRejectedValueOnce(new Error('create failed'))
-    await user.click(within(quickCommands).getAllByRole('button')[0])
-    await user.type(screen.getByPlaceholderText('名称'), 'Deploy')
-    await user.type(screen.getByPlaceholderText('命令'), 'deploy')
-    await user.click(screen.getByRole('button', { name: '添加' }))
-    await waitFor(() => expect(logger.error).toHaveBeenCalledWith('Sidebar: create macro error', expect.objectContaining({ message: 'create failed' })))
-    expect(await screen.findByRole('alert')).toHaveTextContent('创建宏失败: create failed')
+    await user.click(screen.getByRole('button', { name: '添加宏' }))
+    await user.type(screen.getByLabelText('名称'), 'Deploy')
+    await user.type(screen.getByLabelText('命令'), 'deploy')
+    await user.click(screen.getByRole('button', { name: '创建' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('保存宏失败: create failed')
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(screen.getByText('Created')).toBeInTheDocument()
     expect(screen.queryByText('Deploy')).not.toBeInTheDocument()
-    // keep form open for retry when create fails
-    expect(screen.getByPlaceholderText('名称')).toBeInTheDocument()
-    expect(within(quickCommands).getAllByRole('button')[0]).toBeEnabled()
+    expect(screen.getByLabelText('名称')).toHaveValue('Deploy')
     expect(useToastStore.getState().toasts.filter((item) => item.type === 'error')).toHaveLength(0)
     expect(unhandledRejection).not.toHaveBeenCalled()
     window.removeEventListener('unhandledrejection', unhandledRejection)
+    await user.click(screen.getByRole('button', { name: '取消' }))
 
     useToastStore.setState({ toasts: [] })
     macroService.Delete.mockRejectedValueOnce(new Error('delete failed'))
-    const createdRow = screen.getByText('Created').closest<HTMLElement>('[draggable="true"]')
-    if (!createdRow) throw new Error('created macro row was not rendered')
-    await user.click(within(createdRow).getByRole('button'))
-    await waitFor(() => expect(logger.error).toHaveBeenCalledWith('Sidebar: delete macro error', expect.any(Error)))
+    await user.click(screen.getByRole('button', { name: '删除 Initial' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('删除宏失败: delete failed')
-    expect(screen.getByText('Created')).toBeInTheDocument()
+    expect(screen.getByText('Initial')).toBeInTheDocument()
     expect(useToastStore.getState().toasts.filter((item) => item.type === 'error')).toHaveLength(0)
 
     useAppStore.setState({
@@ -302,13 +310,13 @@ describe('Sidebar behavior', () => {
       connectionStatus: { 'term-1': 'connected' },
     })
     macroService.Execute.mockRejectedValueOnce(new Error('execute failed'))
-    await user.click(screen.getByText('Created'))
-    await waitFor(() => expect(macroService.Execute).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: '执行宏 Initial' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('执行宏失败: execute failed')
   })
 
   it('shares one macro mutation lease across sidebar and workspace surfaces', async () => {
     const deletion = deferred<void>()
-    const initial = [{ id: 1, name: 'Initial', shortcut: '', command: 'initial' }]
+    const initial = [{ id: 1, name: 'Initial', shortcut: '', command: 'initial', group_id: 1 }]
     macroService.List.mockReset()
       .mockResolvedValueOnce(initial)
       .mockResolvedValueOnce(initial)
@@ -323,7 +331,7 @@ describe('Sidebar behavior', () => {
     await waitFor(() => expect(macroService.Delete).toHaveBeenCalledOnce())
     expect(deleteButtons[0]).toBeDisabled()
     expect(deleteButtons[1]).toBeDisabled()
-    expect(screen.getByRole('button', { name: '添加快捷命令' })).toBeDisabled()
+    for (const button of screen.getAllByRole('button', { name: '添加宏' })) expect(button).toBeDisabled()
 
     fireEvent.click(deleteButtons[1])
     expect(macroService.Delete).toHaveBeenCalledOnce()
@@ -332,9 +340,10 @@ describe('Sidebar behavior', () => {
   })
 
   it('logs macro loading failures', async () => {
+    useAppStore.setState({ workspaceTab: 'macros' })
     macroService.List.mockRejectedValue(new Error('list failed'))
     render(<Sidebar />)
-    await waitFor(() => expect(logger.error).toHaveBeenCalledWith('Sidebar: list macros error', expect.any(Error)))
+    await waitFor(() => expect(logger.error).toHaveBeenCalledWith('sidebar-macros load failed', expect.any(Error)))
   })
 
   it('keeps English macro action failures distinct from load failures', async () => {
@@ -346,16 +355,13 @@ describe('Sidebar behavior', () => {
     macroService.Create.mockRejectedValueOnce(new Error('create failed'))
     render(<Sidebar />)
 
-    const quickCommands = await screen.findByText('Quick commands')
-    const panel = quickCommands.parentElement?.parentElement
-    if (!panel) throw new Error('quick commands were not rendered')
-    await userEvent.click(within(panel).getAllByRole('button')[0])
-    await userEvent.type(screen.getByPlaceholderText('Name'), 'Deploy')
-    await userEvent.type(screen.getByPlaceholderText('Command'), 'deploy')
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add macro' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Deploy')
+    await userEvent.type(screen.getByLabelText('Command'), 'deploy')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Failed to create macro: create failed')
+    expect(alert).toHaveTextContent('Failed to save macro: create failed')
     expect(alert).not.toHaveTextContent('Failed to load macros')
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
   })

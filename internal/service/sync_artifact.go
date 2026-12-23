@@ -87,6 +87,7 @@ func decodeSyncArtifact(content []byte, masterKey string) (decodedSyncArtifact, 
 	if artifact.Metadata.SnapshotFingerprint == "" || artifact.Metadata.SnapshotFingerprint != fingerprint {
 		return decodedSyncArtifact{}, errors.New("sync artifact fingerprint mismatch")
 	}
+	data = migrateLegacyMacroSnapshot(data)
 	return decodedSyncArtifact{Data: data, Metadata: artifact.Metadata, Vault: artifact.Vault, Content: content}, nil
 }
 
