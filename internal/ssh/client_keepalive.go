@@ -113,13 +113,12 @@ func (state *keepAliveLoopState) finishResult(err error) bool {
 }
 
 func (state *keepAliveLoopState) finishTimeout() bool {
-	state.timer = nil
-	state.timeout = nil
-	if state.failures.recordFailure(state.client, state.logger, errKeepAliveTimedOut) {
-		return true
+	state.stopTimer()
+	if state.result == nil {
+		return false
 	}
-	state.resetTimer()
-	return false
+	state.result = nil
+	return state.failures.recordFailure(state.client, state.logger, errKeepAliveTimedOut)
 }
 
 func (state *keepAliveLoopState) resetTimer() {
