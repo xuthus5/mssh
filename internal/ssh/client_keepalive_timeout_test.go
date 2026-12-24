@@ -26,17 +26,34 @@ func TestKeepAliveRequestTimeoutDoesNotCloseConnection(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = wrapper.Close() })
 
-	started := time.Now()
-	err = wrapper.sendKeepAliveRequest(20 * time.Millisecond)
-
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, errKeepAliveTimedOut))
-	assert.Less(t, time.Since(started), time.Second)
+	wrapper.keepAliveWG.Add(1)
+	go func() {
+		defer wrapper.keepAliveWG.Done()
+		wrapper.startKeepAliveWithTimeout(2*time.Millisecond, 20*time.Millisecond, slog.Default())
+	}()
+	time.Sleep(50 * time.Millisecond)
 	select {
 	case <-wrapper.Done():
 		t.Fatal("single keep-alive timeout closed a healthy SSH connection")
-	case <-time.After(50 * time.Millisecond):
+	default:
 	}
+}
+
+func TestKeepAliveLateRequestErrorIsNotCountedTwice(t *testing.T) {
+	wrapper := newClientWrapper(nil, nil)
+	wrapper.activity = &transportActivity{}
+	state := keepAliveLoopState{
+		client: wrapper, requestTimeout: time.Hour, logger: slog.Default(),
+		requestPending: true,
+	}
+
+	require.False(t, state.finishTimeout())
+	require.Equal(t, 1, state.failures.consecutive)
+	state.client.activity.recordInboundRead()
+	require.False(t, state.finishTimeout())
+	require.Zero(t, state.failures.consecutive)
+	require.False(t, state.finishResult(errors.New("request failed after timeout")))
+	assert.Zero(t, state.failures.consecutive)
 }
 
 func TestKeepAliveClosesAfterConsecutiveTimeouts(t *testing.T) {
@@ -61,7 +78,7 @@ func TestKeepAliveClosesAfterConsecutiveTimeouts(t *testing.T) {
 	}
 }
 
-func TestKeepAliveCountsEachTimedOutRequestOnce(t *testing.T) {
+func TestKeepAliveReusesSingleRequestForConsecutiveTimeouts(t *testing.T) {
 	connection := newBlockingKeepAliveConn()
 	channels := make(chan gossh.NewChannel)
 	requests := make(chan *gossh.Request)
@@ -84,10 +101,52 @@ func TestKeepAliveCountsEachTimedOutRequestOnce(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("SSH connection did not close after three timed-out requests")
 	}
-	assert.Equal(t, keepAliveMaxFailures, connection.callCount())
+	assert.Equal(t, 1, connection.callCount(),
+		"a timed-out request must not be replaced while it is still pending")
 }
 
-func TestKeepAliveSingleTimeoutDoesNotCloseBeforeNextProbe(t *testing.T) {
+func TestKeepAliveStreamingOutputPreventsFalseDisconnect(t *testing.T) {
+	address, stop := testutil.NewOutputStreamingMockServer(t)
+	t.Cleanup(stop)
+	wrapper, err := Connect(context.Background(), model.Session{
+		Host: "127.0.0.1", Port: mustParsePort(address), Username: "test", KeepAlive: 3600,
+	}, nil, testutil.KnownHostsPath(t), slog.Default())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wrapper.Close() })
+	pty, err := OpenPTY(wrapper, "xterm-256color", 80, 24)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pty.Close() })
+	received := make(chan []byte, 1)
+	pty.SetReadCallback(func(data []byte) {
+		select {
+		case received <- data:
+		default:
+		}
+	})
+
+	wrapper.keepAliveWG.Add(1)
+	go func() {
+		defer wrapper.keepAliveWG.Done()
+		wrapper.startKeepAliveWithTimeout(2*time.Millisecond, 4*time.Millisecond, slog.Default())
+	}()
+	select {
+	case data := <-received:
+		require.NotEmpty(t, data)
+	case <-time.After(time.Second):
+		t.Fatal("SSH output did not start")
+	}
+	assert.Never(t, func() bool {
+		select {
+		case <-wrapper.Done():
+			return true
+		default:
+			return false
+		}
+	}, 100*time.Millisecond, 5*time.Millisecond,
+		"continuous SSH output must keep the connection alive")
+}
+
+func TestKeepAliveSingleTimeoutDoesNotClose(t *testing.T) {
 	connection := newBlockingKeepAliveConn()
 	channels := make(chan gossh.NewChannel)
 	requests := make(chan *gossh.Request)
@@ -102,18 +161,56 @@ func TestKeepAliveSingleTimeoutDoesNotCloseBeforeNextProbe(t *testing.T) {
 	wrapper.keepAliveWG.Add(1)
 	go func() {
 		defer wrapper.keepAliveWG.Done()
-		wrapper.startKeepAliveWithTimeout(time.Second, 2*time.Millisecond, slog.Default())
+		wrapper.startKeepAliveWithTimeout(time.Second, 20*time.Millisecond, slog.Default())
 	}()
 	<-connection.firstCall
 	require.Eventually(t, func() bool { return connection.callCount() == 1 }, time.Second, time.Millisecond)
 
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(30 * time.Millisecond)
 	select {
 	case <-wrapper.Done():
 		t.Fatal("one timed-out keepalive request closed the connection")
 	default:
 	}
 	assert.Equal(t, 1, connection.callCount())
+}
+
+func TestKeepAliveTrafficPreventsFalseDisconnect(t *testing.T) {
+	connection := newBlockingKeepAliveConn()
+	channels := make(chan gossh.NewChannel)
+	requests := make(chan *gossh.Request)
+	close(channels)
+	close(requests)
+	wrapper := newClientWrapper(gossh.NewClient(connection, channels, requests), nil)
+	wrapper.activity = &transportActivity{}
+	t.Cleanup(func() {
+		connection.release()
+		_ = wrapper.Close()
+	})
+
+	wrapper.keepAliveWG.Add(1)
+	go func() {
+		defer wrapper.keepAliveWG.Done()
+		wrapper.startKeepAliveWithTimeout(5*time.Millisecond, 4*time.Millisecond, slog.Default())
+	}()
+	<-connection.firstCall
+
+	for range 20 {
+		time.Sleep(2 * time.Millisecond)
+		wrapper.activity.recordInboundRead()
+		select {
+		case <-wrapper.Done():
+			t.Fatal("inbound transport activity did not prevent keep-alive disconnect")
+		default:
+		}
+	}
+	assert.Equal(t, 1, connection.callCount())
+
+	select {
+	case <-wrapper.Done():
+	case <-time.After(time.Second):
+		t.Fatal("keep-alive did not close after transport activity stopped")
+	}
 }
 
 type blockingKeepAliveConn struct {

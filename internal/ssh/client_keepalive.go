@@ -3,7 +3,6 @@ package ssh
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 )
@@ -61,13 +60,19 @@ func (c *ClientWrapper) startKeepAliveWithTimeout(interval, requestTimeout time.
 }
 
 func (c *ClientWrapper) runKeepAliveLoop(ticks <-chan time.Time, requestTimeout time.Duration, logger *slog.Logger) {
-	state := keepAliveLoopState{client: c, requestTimeout: requestTimeout, logger: logger}
+	state := keepAliveLoopState{
+		client: c, requestTimeout: requestTimeout, logger: logger,
+		requestMarker: c.activity.snapshot(),
+	}
 	defer state.stopTimer()
 	for {
 		select {
 		case <-ticks:
 			state.startRequest()
 		case err := <-state.result:
+			if state.result == nil {
+				continue
+			}
 			if state.finishResult(err) {
 				return
 			}
@@ -82,43 +87,80 @@ func (c *ClientWrapper) runKeepAliveLoop(ticks <-chan time.Time, requestTimeout 
 }
 
 type keepAliveLoopState struct {
-	client         *ClientWrapper
-	requestTimeout time.Duration
-	logger         *slog.Logger
-	failures       keepAliveFailureTracker
-	result         <-chan error
-	timer          *time.Timer
-	timeout        <-chan time.Time
+	client          *ClientWrapper
+	requestTimeout  time.Duration
+	logger          *slog.Logger
+	failures        keepAliveFailureTracker
+	requestMarker   uint64
+	requestPending  bool
+	requestTimedOut bool
+	result          <-chan error
+	timer           *time.Timer
+	timeout         <-chan time.Time
 }
 
 func (state *keepAliveLoopState) startRequest() {
-	if state.result != nil {
+	if state.requestPending {
 		return
 	}
+	if state.healthySince(state.requestMarker) {
+		state.failures.reset()
+		state.requestMarker = state.client.activity.snapshot()
+		return
+	}
+	state.beginRequest()
+}
+
+func (state *keepAliveLoopState) beginRequest() {
+	state.requestMarker = state.client.activity.snapshot()
+	state.requestPending = true
+	state.requestTimedOut = false
 	state.result = state.client.beginKeepAliveRequest()
 	state.resetTimer()
 }
 
 func (state *keepAliveLoopState) finishResult(err error) bool {
 	state.stopTimer()
+	hadTraffic := state.healthySince(state.requestMarker)
+	timedOut := state.requestTimedOut
+	state.requestMarker = state.client.activity.snapshot()
+	state.requestPending = false
+	state.requestTimedOut = false
 	state.result = nil
-	if err == nil {
+	if err == nil || hadTraffic {
 		state.failures.reset()
 		return false
 	}
 	if errors.Is(err, context.Canceled) {
 		return true
 	}
+	if timedOut {
+		return false
+	}
 	return state.failures.recordFailure(state.client, state.logger, err)
 }
 
 func (state *keepAliveLoopState) finishTimeout() bool {
 	state.stopTimer()
-	if state.result == nil {
+	if !state.requestPending {
 		return false
 	}
-	state.result = nil
-	return state.failures.recordFailure(state.client, state.logger, errKeepAliveTimedOut)
+	if state.healthySince(state.requestMarker) {
+		state.requestMarker = state.client.activity.snapshot()
+		state.failures.reset()
+		state.resetTimer()
+		return false
+	}
+	state.requestTimedOut = true
+	if state.failures.recordFailure(state.client, state.logger, errKeepAliveTimedOut) {
+		return true
+	}
+	state.resetTimer()
+	return false
+}
+
+func (state *keepAliveLoopState) healthySince(marker uint64) bool {
+	return state.client.activity.advancedSince(marker)
 }
 
 func (state *keepAliveLoopState) resetTimer() {
@@ -153,27 +195,6 @@ func (tracker *keepAliveFailureTracker) recordFailure(c *ClientWrapper, logger *
 	logger.Error("keep-alive connection is unhealthy, closing connection")
 	_ = c.closeConnection()
 	return true
-}
-
-func (c *ClientWrapper) sendKeepAliveRequest(timeout time.Duration) error {
-	if c == nil || c.Inner == nil {
-		return fmt.Errorf("SSH client is unavailable")
-	}
-	if timeout <= 0 {
-		return fmt.Errorf("SSH keep-alive timeout must be positive")
-	}
-	result := c.beginKeepAliveRequest()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	select {
-	case err := <-result:
-		return err
-	case <-timer.C:
-		// 单次超时可能只是 SSH 通道暂时繁忙；继续等待阈值判定，避免误断链。
-		return errKeepAliveTimedOut
-	case <-c.keepAliveDone():
-		return context.Canceled
-	}
 }
 
 func (c *ClientWrapper) beginKeepAliveRequest() <-chan error {

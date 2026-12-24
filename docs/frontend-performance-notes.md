@@ -41,7 +41,7 @@
 
 - The authenticated `UnifiedIPCTransport` is available behind `MSSH_ENABLE_UNIFIED_IPC=1`; the installed default keeps the official Wails transport until cross-platform soak testing completes.
 - Calls queue briefly during startup/reconnect and fail with a bounded timeout instead of silently falling back to a second protocol.
-- Event-queue saturation blocks the producer until the ordered writer drains. It never drops terminal output or closes the connection merely because the queue is full.
+- RPC responses and control events take priority over bulk terminal output in the ordered writer. Event dispatch does not block the SSH transport; sustained output remains governed by backend batching and frontend PTY pause/resume.
 
 ## File tree
 

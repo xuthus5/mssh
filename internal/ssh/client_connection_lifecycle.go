@@ -9,8 +9,12 @@ import (
 
 func newClientWrapper(inner *gossh.Client, transport net.Conn) *ClientWrapper {
 	keepAliveCtx, cancel := context.WithCancel(context.Background())
+	var activity *transportActivity
+	if tracked, ok := transport.(*activityTrackingConn); ok {
+		activity = tracked.activity
+	}
 	wrapper := &ClientWrapper{
-		Inner: inner, transport: transport, keepAliveCtx: keepAliveCtx,
+		Inner: inner, transport: transport, activity: activity, keepAliveCtx: keepAliveCtx,
 		keepAliveCancel: cancel, done: make(chan struct{}),
 	}
 	if inner != nil {

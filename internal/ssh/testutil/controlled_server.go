@@ -15,6 +15,19 @@ import (
 // consumes global requests without replying to them.
 func NewMockServerIgnoringGlobalRequests(t *testing.T) (string, func(), func()) {
 	t.Helper()
+	return newMockServerIgnoringGlobalRequests(t, false)
+}
+
+// NewOutputStreamingMockServer starts a server that ignores global keepalive
+// requests while continuously sending PTY output after a shell starts.
+func NewOutputStreamingMockServer(t *testing.T) (string, func()) {
+	t.Helper()
+	address, _, stop := newMockServerIgnoringGlobalRequests(t, true)
+	return address, stop
+}
+
+func newMockServerIgnoringGlobalRequests(t *testing.T, streamOutput bool) (string, func(), func()) {
+	t.Helper()
 	config := &gossh.ServerConfig{NoClientAuth: true}
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -37,7 +50,7 @@ func NewMockServerIgnoringGlobalRequests(t *testing.T) (string, func(), func()) 
 			_ = connection.Close()
 		}
 	}
-	go serveControlledSSH(listener, config, &mutex, connections)
+	go serveControlledSSH(listener, config, &mutex, connections, streamOutput)
 	stop := func() {
 		_ = listener.Close()
 		disconnect()
@@ -50,6 +63,7 @@ func serveControlledSSH(
 	config *gossh.ServerConfig,
 	mutex *sync.Mutex,
 	connections map[net.Conn]struct{},
+	streamOutput bool,
 ) {
 	for {
 		connection, err := listener.Accept()
@@ -59,7 +73,7 @@ func serveControlledSSH(
 		mutex.Lock()
 		connections[connection] = struct{}{}
 		mutex.Unlock()
-		go handleControlledSSHConnection(connection, config, mutex, connections)
+		go handleControlledSSHConnection(connection, config, mutex, connections, streamOutput)
 	}
 }
 
@@ -68,6 +82,7 @@ func handleControlledSSHConnection(
 	config *gossh.ServerConfig,
 	mutex *sync.Mutex,
 	connections map[net.Conn]struct{},
+	streamOutput bool,
 ) {
 	defer func() {
 		_ = connection.Close()
@@ -84,6 +99,39 @@ func handleControlledSSHConnection(
 		}
 	}()
 	for channel := range channels {
+		if streamOutput && channel.ChannelType() == "session" {
+			serveOutputStreamingChannel(channel)
+			continue
+		}
 		_ = channel.Reject(gossh.UnknownChannelType, "unsupported")
+	}
+}
+
+func serveOutputStreamingChannel(channel gossh.NewChannel) {
+	accepted, requests, err := channel.Accept()
+	if err != nil {
+		return
+	}
+	defer func() { _ = accepted.Close() }()
+	for request := range requests {
+		switch request.Type {
+		case "pty-req":
+			_ = request.Reply(true, nil)
+		case "shell":
+			_ = request.Reply(true, nil)
+			streamControlledOutput(accepted)
+			return
+		default:
+			_ = request.Reply(false, nil)
+		}
+	}
+}
+
+func streamControlledOutput(channel gossh.Channel) {
+	payload := make([]byte, 4096)
+	for {
+		if _, err := channel.Write(payload); err != nil {
+			return
+		}
 	}
 }

@@ -55,6 +55,7 @@ type HostKeyOptions struct {
 type ClientWrapper struct {
 	Inner           *gossh.Client
 	transport       net.Conn
+	activity        *transportActivity
 	keepAliveCtx    context.Context
 	keepAliveCancel context.CancelFunc
 	keepAliveWG     sync.WaitGroup
@@ -106,13 +107,14 @@ func ConnectWithHostKeyOptions(ctx context.Context, session model.Session, auth 
 		logger.Error("dial failed", "addr", addr, "error", err)
 		return nil, fmt.Errorf("dial %s: %w", addr, err)
 	}
-	sshConn, channels, requests, err := establishSSHConnection(ctx, conn, addr, config)
+	trackedConn := newActivityTrackingConn(conn)
+	sshConn, channels, requests, err := establishSSHConnection(ctx, trackedConn, addr, config)
 	if err != nil {
 		logger.Error("SSH handshake failed", "addr", addr, "error", err)
 		return nil, fmt.Errorf("ssh handshake: %w", err)
 	}
 	client := gossh.NewClient(sshConn, channels, requests)
-	wrapper := newClientWrapper(client, conn)
+	wrapper := newClientWrapper(client, trackedConn)
 	wrapper.startManagedKeepAlive(time.Duration(session.KeepAlive)*time.Second, logger)
 	logger.Info("SSH connection established", "host", session.Host, "port", session.Port)
 	return wrapper, nil

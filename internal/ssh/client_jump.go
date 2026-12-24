@@ -49,11 +49,12 @@ func ConnectViaJumpHost(ctx context.Context, target model.Session, options JumpH
 	if err != nil {
 		return nil, fmt.Errorf("dial target %s through SSH jump host: %w", address, err)
 	}
-	sshConn, channels, requests, err := establishSSHConnection(ctx, conn, address, config)
+	trackedConn := newActivityTrackingConn(conn)
+	sshConn, channels, requests, err := establishSSHConnection(ctx, trackedConn, address, config)
 	if err != nil {
 		return nil, fmt.Errorf("SSH target handshake through jump host: %w", err)
 	}
-	wrapper := newClientWrapper(gossh.NewClient(sshConn, channels, requests), conn)
+	wrapper := newClientWrapper(gossh.NewClient(sshConn, channels, requests), trackedConn)
 	wrapper.startManagedKeepAlive(time.Duration(target.KeepAlive)*time.Second, options.Logger)
 	connected = true
 	options.Logger.Info("SSH connection established through jump host", "host", target.Host, "port", target.Port)
