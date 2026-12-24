@@ -15,7 +15,7 @@ var syncInsertColumns = map[string]map[string]struct{}{
 	"session_tags":            columnSet("session_id", "tag_id", "created_at"),
 	"tunnels":                 columnSet("id", "session_id", "name", "type", "local_host", "local_port", "remote_host", "remote_port", "created_at"),
 	"macro_groups":            columnSet("id", "name", "is_default", "sort_order", "created_at", "updated_at"),
-	"macros":                  columnSet("id", "name", "command", "shortcut", "delay_ms", "group_id", "sort_order", "created_at"),
+	"macros":                  columnSet("id", "name", "command", "file_path", "shortcut", "delay_ms", "group_id", "sort_order", "created_at"),
 	"serial_ports":            columnSet("id", "name", "device", "baud_rate", "data_bits", "parity", "stop_bits", "flow_control", "line_ending", "local_echo", "dtr_on_open", "rts_on_open", "notes", "sort_order", "created_at", "updated_at"),
 	"settings":                columnSet("key", "namespace", "value", "value_type", "version", "updated_at"),
 	"themes":                  columnSet("id", "name", "mode", "source_type", "source_name", "source_url", "source_author", "source_license", "source_version", "source_fingerprint", "color_payload", "raw_payload", "is_builtin", "created_at", "updated_at"),

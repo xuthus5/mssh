@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger'
 import { t } from '@/i18n'
 import { useMacroCatalog } from '@/hooks/useMacroCatalog'
 import { useMacroEditorState } from '@/hooks/useMacroEditorState'
+import type { MacroExecutionInput } from '@/lib/executeMacro'
 import type { MacroGroupItem, MacroItem } from '@/lib/macroCatalog'
 
 interface Props {
@@ -17,9 +18,9 @@ interface Props {
 }
 
 function useExecuteAction(requireTerminalSurface: boolean | undefined, setActionError: (error: string) => void) {
-  return useCallback((command: string) => {
+  return useCallback((macro: MacroExecutionInput) => {
     setActionError('')
-    void executeMacroOnActiveTerminal(command, { requireTerminalSurface }).catch((error: unknown) => {
+    void executeMacroOnActiveTerminal(macro, { requireTerminalSurface }).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       setActionError(t('执行宏失败: ${}', message))
       logger.error('execute macro failed', error)

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { MacroService, SessionService } from '@/lib/wails'
-import type { BatchSessionResult } from '@/lib/sessionBatch'
+import type { BatchMacroTarget, BatchSessionResult } from '@/lib/sessionBatch'
 import { t } from '@/i18n'
 
-export interface MacroOption { id: number; name: string; command: string }
+export interface MacroOption { id: number; name: string; command: string; file_path?: string }
 export type PendingAction = { type: 'connect' } | { type: 'macro'; macro: MacroOption } | { type: 'delete' }
 interface BatchTarget { id: number; action: PendingAction; sessionIDs: string[] }
 
 export interface SessionBatchOptions {
   selectedIDs: string[]
   onBatchConnect: (sessionIDs: string[]) => Promise<BatchSessionResult[]>
-  onBatchExecuteMacro: (sessionIDs: string[], command: string) => Promise<BatchSessionResult[]>
+  onBatchExecuteMacro: (sessionIDs: string[], macro: string | BatchMacroTarget) => Promise<BatchSessionResult[]>
   onBatchDelete: (sessionIDs: string[]) => Promise<BatchSessionResult[]>
   onComplete: (successfulSessionIDs: string[]) => void
 }
@@ -131,7 +131,10 @@ function createBatchExecute(context: SessionBatchExecutionContext & {
 
 async function runBatchAction(options: SessionBatchOptions, target: BatchTarget) {
   if (target.action.type === 'connect') return options.onBatchConnect(target.sessionIDs)
-  if (target.action.type === 'macro') return options.onBatchExecuteMacro(target.sessionIDs, target.action.macro.command)
+  if (target.action.type === 'macro') {
+    const macro = target.action.macro
+    return options.onBatchExecuteMacro(target.sessionIDs, macro.file_path ? { id: macro.id, command: macro.command } : macro.command)
+  }
   return options.onBatchDelete(target.sessionIDs)
 }
 

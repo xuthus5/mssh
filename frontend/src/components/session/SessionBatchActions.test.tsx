@@ -48,6 +48,30 @@ describe('SessionBatchActions', () => {
     expect(screen.getByText('permission denied')).toBeInTheDocument()
   })
 
+  it('executes local file macros by id in batch mode', async () => {
+    vi.mocked(MacroService.List).mockResolvedValue([{
+      id: 4, name: '本地脚本', command: '', file_path: '/opt/mssh/deploy.sh',
+    }] as never)
+    const executeMacro = vi.fn(async () => [{ sessionId: '1', name: 'one', success: true }])
+    render(
+      <SessionBatchActions
+        selectedIDs={['1']}
+        onBatchConnect={vi.fn(async () => [])}
+        onBatchExecuteMacro={executeMacro}
+        onBatchDelete={vi.fn(async () => [])}
+        onComplete={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /执行宏/ })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /执行宏/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /本地脚本/ }))
+    await user.click(screen.getByRole('button', { name: '确认执行' }))
+
+    expect(executeMacro).toHaveBeenCalledWith(['1'], { id: 4, command: '' })
+  })
+
   it('confirms batch delete with impact and reports results', async () => {
     const onBatchDelete = vi.fn(async () => [
       { sessionId: '1', name: 'one', success: true },

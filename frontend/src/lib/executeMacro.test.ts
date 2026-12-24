@@ -5,6 +5,7 @@ import { useToastStore } from '@/components/ui/toast'
 import { __clearHandlers, __registerHandler } from '@/test/__mocks__/wails-runtime'
 
 const executePath = 'github.com/xuthus5/mssh/internal/service.MacroService.Execute'
+const executeByIDPath = 'github.com/xuthus5/mssh/internal/service.MacroService.ExecuteByID'
 const addHistory = 'github.com/xuthus5/mssh/internal/service.CommandHistoryService.Add'
 
 describe('executeMacroOnActiveTerminal', () => {
@@ -103,5 +104,23 @@ describe('executeMacroOnActiveTerminal', () => {
     })
     await expect(executeMacroOnActiveTerminal('uptime')).rejects.toThrow('boom')
     expect(useToastStore.getState().toasts.filter((item) => item.type === 'error')).toHaveLength(0)
+  })
+
+  it('executes file macros by id without recording the stored command', async () => {
+    const executeByID = vi.fn(async () => {})
+    const add = vi.fn(async () => {})
+    __registerHandler(executeByIDPath, executeByID)
+    __registerHandler(addHistory, add)
+    useAppStore.setState({
+      tabs: [{ id: 'tab-1', title: 'host', type: 'terminal', terminalId: 'term-1', sessionId: 9 }],
+      connectionStatus: { 'term-1': 'connected' },
+      activeSurface: { type: 'terminal', id: 'tab-1' },
+    })
+
+    await executeMacroOnActiveTerminal({ id: '12', command: '' })
+
+    expect(executeByID).toHaveBeenCalledWith('term-1', 12)
+    expect(add).not.toHaveBeenCalled()
+    expect(useToastStore.getState().toasts.some((item) => item.message.includes('宏已发送') && item.type === 'success')).toBe(true)
   })
 })

@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const macroService = vi.hoisted(() => ({
   execute: vi.fn(async () => {}),
+  executeByID: vi.fn(async () => {}),
   list: vi.fn(async (): Promise<Array<{
-    id: number; name: string; command: string; shortcut: string; delay_ms: number; sort_order: number; created_at: string
+    id: number; name: string; command: string; file_path?: string; shortcut: string; delay_ms: number; sort_order: number; created_at: string
   }>> => []),
 }))
 const terminalWrite = vi.hoisted(() => vi.fn(async () => 0))
@@ -13,7 +14,7 @@ const recordCommand = vi.hoisted(() => vi.fn())
 const notify = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/wails', () => ({
-  MacroService: { Execute: macroService.execute, List: macroService.list },
+  MacroService: { Execute: macroService.execute, ExecuteByID: macroService.executeByID, List: macroService.list },
   TerminalService: { Write: terminalWrite },
 }))
 vi.mock('@/lib/commandHistory', () => ({ recordCommand }))
@@ -119,6 +120,21 @@ describe('TerminalComposePanel', () => {
 
     expect(await screen.findByText('宏执行失败: remote rejected')).toBeInTheDocument()
     expect(notify).not.toHaveBeenCalled()
+    expect(recordCommand).not.toHaveBeenCalled()
+  })
+
+  it('executes local file macros by id without recording an empty command', async () => {
+    macroService.list.mockResolvedValue([{
+      id: 4, name: '本地脚本', command: '', file_path: '/opt/mssh/deploy.sh', shortcut: '', delay_ms: 0, sort_order: 0, created_at: '',
+    }])
+    render(<TerminalComposePanel open terminalID="term-1" sessionID={7} onClose={vi.fn()} />)
+
+    const macro = await screen.findByRole('button', { name: '执行宏 本地脚本' })
+    expect(macro).toHaveAttribute('title', '/opt/mssh/deploy.sh')
+    await userEvent.click(macro)
+
+    expect(macroService.executeByID).toHaveBeenCalledWith('term-1', 4)
+    expect(macroService.execute).not.toHaveBeenCalled()
     expect(recordCommand).not.toHaveBeenCalled()
   })
 

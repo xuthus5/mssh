@@ -112,7 +112,8 @@ var expectedFinalSchemaSQL = map[string]string{
 	"macros": `CREATE TABLE macros (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL,
-		command TEXT NOT NULL,
+		command TEXT NOT NULL DEFAULT '',
+		file_path TEXT NOT NULL DEFAULT '',
 		shortcut TEXT,
 		delay_ms INTEGER NOT NULL DEFAULT 0,
 		group_id INTEGER NOT NULL DEFAULT 1 REFERENCES macro_groups(id) ON DELETE RESTRICT,

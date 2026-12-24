@@ -66,3 +66,27 @@ func TestListMacrosEmpty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, macros, 0)
 }
+
+func TestMacroFilePathPersistenceAndGet(t *testing.T) {
+	db := setupTestDB(t)
+	created, err := CreateMacro(db, model.Macro{Name: "script", FilePath: "/opt/mssh/deploy.sh"})
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/mssh/deploy.sh", created.FilePath)
+
+	loaded, err := GetMacro(db, created.ID)
+	require.NoError(t, err)
+	assert.Empty(t, loaded.Command)
+	assert.Equal(t, created.FilePath, loaded.FilePath)
+
+	loaded.Command = "fallback"
+	loaded.FilePath = "/opt/mssh/updated.sh"
+	require.NoError(t, UpdateMacro(db, *loaded))
+
+	updated, err := GetMacro(db, created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "fallback", updated.Command)
+	assert.Equal(t, "/opt/mssh/updated.sh", updated.FilePath)
+
+	_, err = GetMacro(db, created.ID+100)
+	require.ErrorContains(t, err, "get macro")
+}

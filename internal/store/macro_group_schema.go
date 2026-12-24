@@ -68,6 +68,11 @@ func assignLegacyMacros(tx *sql.Tx, defaultID int64) error {
 			return fmt.Errorf("add macro group_id: %w", err)
 		}
 	}
+	if _, exists := columns["file_path"]; !exists {
+		if _, err = tx.Exec("ALTER TABLE macros ADD COLUMN file_path TEXT NOT NULL DEFAULT ''"); err != nil {
+			return fmt.Errorf("add macro file_path: %w", err)
+		}
+	}
 	if _, err = tx.Exec("UPDATE macros SET group_id = ? WHERE group_id IS NULL OR group_id NOT IN (SELECT id FROM macro_groups)", defaultID); err != nil {
 		return fmt.Errorf("assign default macro group: %w", err)
 	}

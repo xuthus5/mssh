@@ -21,17 +21,23 @@ export interface BatchSessionResult {
   error?: string
 }
 
+export interface BatchMacroTarget {
+  id: number
+  command?: string
+}
+
 function connectionInfo(session: BatchSession) {
   const { host, port, username } = session
   if (!host || !username || typeof port !== 'number' || !Number.isSafeInteger(port) || port <= 0) return undefined
   return { host, port, username }
 }
 
-async function openSessionTab(session: BatchSession, command?: string): Promise<string> {
+async function openSessionTab(session: BatchSession, macro?: string | BatchMacroTarget): Promise<string> {
   const size = resolveOpenTerminalSize()
   const terminalId = await openTerminalWithPoolCapacity(() => TerminalService.Open(Number(session.id), size.cols, size.rows))
   try {
-    if (command) await MacroService.Execute(terminalId, command)
+    if (typeof macro === 'string') await MacroService.Execute(terminalId, macro)
+    else if (macro) await MacroService.ExecuteByID(terminalId, macro.id)
   } catch (error) {
     releaseAppTerminalOpenReservation(terminalId)
     try { await TerminalService.Close(terminalId) } catch (closeError) { logger.error('close failed batch terminal error', closeError) }
@@ -50,7 +56,7 @@ async function openSessionTab(session: BatchSession, command?: string): Promise<
   return terminalId
 }
 
-export async function runBatchSessions(sessions: BatchSession[], command?: string): Promise<BatchSessionResult[]> {
+export async function runBatchSessions(sessions: BatchSession[], macro?: string | BatchMacroTarget): Promise<BatchSessionResult[]> {
   const results: BatchSessionResult[] = Array.from({ length: sessions.length })
   let nextIndex = 0
   const worker = async () => {
@@ -58,7 +64,7 @@ export async function runBatchSessions(sessions: BatchSession[], command?: strin
       const index = nextIndex++
       const session = sessions[index]
       try {
-        const terminalId = await openSessionTab(session, command)
+        const terminalId = await openSessionTab(session, macro)
         results[index] = { sessionId: session.id, name: session.name, success: true, terminalId }
       } catch (error) {
         results[index] = { sessionId: session.id, name: session.name, success: false, error: error instanceof Error ? error.message : String(error) }
@@ -67,7 +73,7 @@ export async function runBatchSessions(sessions: BatchSession[], command?: strin
   }
   await Promise.all(Array.from({ length: Math.min(4, sessions.length) }, worker))
   try {
-    await AuditService.RecordBatch(command ? 'batch_macro' : 'batch_connect', results.map((result) => Number(result.sessionId)), results.map((result) => result.success ? 'success' : 'failed'))
+    await AuditService.RecordBatch(macro ? 'batch_macro' : 'batch_connect', results.map((result) => Number(result.sessionId)), results.map((result) => result.success ? 'success' : 'failed'))
   } catch (error) {
     logger.error('record batch audit failed', error)
   }

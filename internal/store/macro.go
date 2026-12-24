@@ -14,8 +14,8 @@ func CreateMacro(db *sql.DB, m model.Macro) (*model.Macro, error) {
 		return nil, fmt.Errorf("create macro: %w", err)
 	}
 	result, err := db.Exec(
-		"INSERT INTO macros (name, command, shortcut, delay_ms, group_id, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
-		m.Name, m.Command, m.Shortcut, m.DelayMs, groupID, m.SortOrder,
+		"INSERT INTO macros (name, command, file_path, shortcut, delay_ms, group_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		m.Name, m.Command, m.FilePath, m.Shortcut, m.DelayMs, groupID, m.SortOrder,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create macro: %w", err)
@@ -32,31 +32,54 @@ func CreateMacro(db *sql.DB, m model.Macro) (*model.Macro, error) {
 
 //nolint:dupl // CRUD pattern
 func ListMacros(db *sql.DB) ([]model.Macro, error) {
-	rows, err := db.Query(`SELECT m.id, m.name, m.command, COALESCE(m.shortcut, ''), m.delay_ms,
-		COALESCE(m.group_id, (SELECT id FROM macro_groups WHERE is_default = 1 ORDER BY id LIMIT 1), 0),
-		m.sort_order, m.created_at FROM macros m ORDER BY m.sort_order, m.id`)
+	rows, err := db.Query("SELECT " + macroSelectColumns + ` FROM macros m ORDER BY m.sort_order, m.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list macros: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var macros []model.Macro
 	for rows.Next() {
-		var m model.Macro
-		var createdAt string
-		err := rows.Scan(&m.ID, &m.Name, &m.Command, &m.Shortcut, &m.DelayMs, &m.GroupID, &m.SortOrder, &createdAt)
-		if err != nil {
-			return nil, fmt.Errorf("scan macro: %w", err)
+		macro, scanErr := scanMacro(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("scan macro: %w", scanErr)
 		}
-		m.CreatedAt, err = time.Parse("2006-01-02 15:04:05", createdAt)
-		if err != nil {
-			return nil, fmt.Errorf("scan macro: parse created_at: %w", err)
-		}
-		macros = append(macros, m)
+		macros = append(macros, macro)
 	}
 	if macros == nil {
 		macros = []model.Macro{}
 	}
 	return macros, rows.Err()
+}
+
+const macroSelectColumns = `m.id, m.name, m.command, COALESCE(m.file_path, ''), COALESCE(m.shortcut, ''), m.delay_ms,
+		COALESCE(m.group_id, (SELECT id FROM macro_groups WHERE is_default = 1 ORDER BY id LIMIT 1), 0),
+		m.sort_order, m.created_at`
+
+type macroScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanMacro(scanner macroScanner) (model.Macro, error) {
+	var macro model.Macro
+	var createdAt string
+	err := scanner.Scan(&macro.ID, &macro.Name, &macro.Command, &macro.FilePath, &macro.Shortcut,
+		&macro.DelayMs, &macro.GroupID, &macro.SortOrder, &createdAt)
+	if err != nil {
+		return model.Macro{}, err
+	}
+	macro.CreatedAt, err = time.Parse("2006-01-02 15:04:05", createdAt)
+	if err != nil {
+		return model.Macro{}, fmt.Errorf("parse created_at: %w", err)
+	}
+	return macro, nil
+}
+
+func GetMacro(db *sql.DB, id int64) (*model.Macro, error) {
+	macro, err := scanMacro(db.QueryRow("SELECT "+macroSelectColumns+" FROM macros m WHERE m.id = ?", id))
+	if err != nil {
+		return nil, fmt.Errorf("get macro: %w", err)
+	}
+	return &macro, nil
 }
 
 func UpdateMacro(db *sql.DB, m model.Macro) error {
@@ -65,8 +88,8 @@ func UpdateMacro(db *sql.DB, m model.Macro) error {
 		return fmt.Errorf("update macro: %w", err)
 	}
 	_, err = db.Exec(
-		"UPDATE macros SET name=?, command=?, shortcut=?, delay_ms=?, group_id=?, sort_order=? WHERE id=?",
-		m.Name, m.Command, m.Shortcut, m.DelayMs, groupID, m.SortOrder, m.ID,
+		"UPDATE macros SET name=?, command=?, file_path=?, shortcut=?, delay_ms=?, group_id=?, sort_order=? WHERE id=?",
+		m.Name, m.Command, m.FilePath, m.Shortcut, m.DelayMs, groupID, m.SortOrder, m.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("update macro: %w", err)

@@ -84,4 +84,5 @@ func TestMacroGroupSchemaMigratesLegacyMacros(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, macros, 1)
 	assert.Equal(t, defaultID, macros[0].GroupID)
+	assert.Empty(t, macros[0].FilePath)
 }

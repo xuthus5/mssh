@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { MACRO_DRAG_TYPE, setDragPayload } from '@/lib/dragDrop'
-import { macroCommandPreview, macroLineCount, type MacroGroupItem, type MacroItem } from '@/lib/macroCatalog'
+import type { MacroExecutionInput } from '@/lib/executeMacro'
+import { macroLineCount, macroPreview, type MacroGroupItem, type MacroItem } from '@/lib/macroCatalog'
 
 interface Props {
   group: MacroGroupItem
@@ -12,7 +13,7 @@ interface Props {
   expanded: boolean
   busy: boolean
   onToggle: () => void
-  onExecute: (command: string) => void
+  onExecute: (macro: MacroExecutionInput) => void
   onNewMacro: (groupId: string) => void
   onEditMacro: (macro: MacroItem) => void
   onDeleteMacro: (macro: MacroItem) => void
@@ -64,27 +65,29 @@ function GroupHeader(props: Props) {
 interface MacroRowProps {
   macro: MacroItem
   busy: boolean
-  onExecute: (command: string) => void
+  onExecute: (macro: MacroExecutionInput) => void
   onEdit: (macro: MacroItem) => void
   onDelete: (macro: MacroItem) => void
 }
 
 function MacroRow({ macro, busy, onExecute, onEdit, onDelete }: MacroRowProps) {
   const lines = macroLineCount(macro.command)
+  const preview = macroPreview(macro)
   return <div role="treeitem" aria-label={macro.name} draggable={!busy}
     onDragStart={(event) => {
       setDragPayload(event, MACRO_DRAG_TYPE, macro.id)
-      event.dataTransfer?.setData('text/plain', macro.command)
+      event.dataTransfer?.setData('text/plain', macro.filePath || macro.command)
     }}
     className="group flex items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-muted/50">
-    <button type="button" disabled={busy} aria-label={t('执行宏 ${}', macro.name)} title={macro.command}
+    <button type="button" disabled={busy} aria-label={t('执行宏 ${}', macro.name)} title={preview}
       className="flex min-w-0 flex-1 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      onClick={() => onExecute(macro.command)}>
+      onClick={() => onExecute(macro.filePath ? macro : macro.command)}>
       <Play className="size-3 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1"><span className="truncate text-xs">{macro.name}</span>
+          {macro.filePath ? <Badge variant="outline" className="h-4 px-1 text-[10px]">{t('文件')}</Badge> : null}
           {lines > 1 ? <Badge variant="outline" className="h-4 px-1 text-[10px]">{t('${} 行', lines)}</Badge> : null}</span>
-        <span className="block truncate font-mono text-[10px] text-muted-foreground">{macroCommandPreview(macro.command)}</span>
+        <span className="block truncate font-mono text-[10px] text-muted-foreground">{preview}</span>
       </span>
       {macro.shortcut ? <Badge variant="secondary" className="h-4 flex-shrink-0 px-1 text-[10px]">{macro.shortcut}</Badge> : null}
     </button>

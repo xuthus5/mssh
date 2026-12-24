@@ -30,6 +30,7 @@ export function useMacroCatalogMutations(options: MutationOptions) {
     const input = {
       id: numericID(draft.id), name: draft.name.trim(),
       command: draft.command.replace(/\r\n?/g, '\n'), shortcut: draft.shortcut.trim(),
+      file_path: draft.filePath.trim(),
       group_id: numericID(draft.groupId), delay_ms: draft.delayMs, sort_order: draft.sortOrder,
     }
     if (input.id > 0) await MacroService.Update(input)
@@ -45,7 +46,8 @@ export function useMacroCatalogMutations(options: MutationOptions) {
     if (!macro) throw new Error('macro not found')
     if (macro.groupId === groupID) return
     await MacroService.Update({
-      id: numericID(macro.id), name: macro.name, command: macro.command, shortcut: macro.shortcut,
+      id: numericID(macro.id), name: macro.name, command: macro.command, file_path: macro.filePath,
+      shortcut: macro.shortcut,
       group_id: numericID(groupID), delay_ms: macro.delayMs, sort_order: macro.sortOrder,
     })
   }), [mutate, options.macroMap])

@@ -17,6 +17,7 @@ type Macro struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	Command   string    `json:"command"`
+	FilePath  string    `json:"file_path"`
 	Shortcut  string    `json:"shortcut"`
 	DelayMs   int       `json:"delay_ms"`
 	GroupID   int64     `json:"group_id"`

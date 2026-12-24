@@ -9,6 +9,7 @@ export interface MacroDraft {
   name: string
   shortcut: string
   command: string
+  filePath: string
   groupId: string
   delayMs: number
   sortOrder: number

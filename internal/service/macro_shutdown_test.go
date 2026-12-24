@@ -106,6 +106,8 @@ func TestMacroServiceRejectsAllOperationsAfterShutdown(t *testing.T) {
 	require.ErrorContains(t, err, "macro service is shutting down")
 	err = service.Execute("term-1", "echo")
 	require.ErrorContains(t, err, "macro service is shutting down")
+	err = service.ExecuteByID("term-1", 1)
+	require.ErrorContains(t, err, "macro service is shutting down")
 	service.Shutdown()
 }
 

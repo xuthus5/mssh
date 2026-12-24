@@ -12,6 +12,7 @@ const catalogMocks = vi.hoisted(() => ({
   updateGroup: vi.fn(),
   removeGroup: vi.fn(),
   execute: vi.fn(),
+  executeByID: vi.fn(),
   confirm: vi.fn(),
 }))
 
@@ -25,6 +26,7 @@ vi.mock('@/lib/wails', () => ({
     CreateGroup: catalogMocks.createGroup,
     UpdateGroup: catalogMocks.updateGroup,
     DeleteGroup: catalogMocks.removeGroup,
+    ExecuteByID: catalogMocks.executeByID,
   },
 }))
 vi.mock('@/lib/executeMacro', () => ({ executeMacroOnActiveTerminal: catalogMocks.execute }))
@@ -37,8 +39,8 @@ import { resetMacroMutationCoordinator } from '@/lib/macroMutationCoordinator'
 const defaultGroup = { id: 1, name: '默认分组', is_default: true, sort_order: 0, created_at: '', updated_at: '' }
 const releaseGroup = { id: 2, name: '发布流程', is_default: false, sort_order: 1, created_at: '', updated_at: '' }
 const macros = [
-  { id: 10, name: 'Inspect', shortcut: 'Ctrl+I', command: 'echo one\necho two', group_id: 1, delay_ms: 0, sort_order: 0 },
-  { id: 11, name: 'Deploy', shortcut: '', command: 'deploy --prod', group_id: 2, delay_ms: 0, sort_order: 1 },
+  { id: 10, name: 'Inspect', shortcut: 'Ctrl+I', command: 'echo one\necho two', file_path: '', group_id: 1, delay_ms: 0, sort_order: 0 },
+  { id: 11, name: 'Deploy', shortcut: '', command: 'deploy --prod', file_path: '', group_id: 2, delay_ms: 0, sort_order: 1 },
 ]
 
 function renderPanel() {
@@ -63,6 +65,7 @@ describe('MacroCatalogPanel', () => {
     catalogMocks.updateGroup.mockResolvedValue(undefined)
     catalogMocks.removeGroup.mockResolvedValue(undefined)
     catalogMocks.execute.mockResolvedValue(undefined)
+    catalogMocks.executeByID.mockResolvedValue(undefined)
     catalogMocks.confirm.mockResolvedValue(true)
   })
 
@@ -105,7 +108,7 @@ describe('MacroCatalogPanel', () => {
     fireEvent.drop(target, { dataTransfer })
 
     await waitFor(() => expect(catalogMocks.update).toHaveBeenCalledWith({
-      id: 10, name: 'Inspect', command: 'echo one\necho two', shortcut: 'Ctrl+I',
+      id: 10, name: 'Inspect', command: 'echo one\necho two', file_path: '', shortcut: 'Ctrl+I',
       group_id: 2, delay_ms: 0, sort_order: 0,
     }))
     expect(catalogMocks.listGroups).toHaveBeenCalledTimes(2)
@@ -126,7 +129,7 @@ describe('MacroCatalogPanel', () => {
     await selectGroup(user, '发布流程')
     await user.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => expect(catalogMocks.create).toHaveBeenCalledWith({
-      id: 0, name: 'Multi', command: '  echo one\necho two  ', shortcut: 'Ctrl+K',
+      id: 0, name: 'Multi', command: '  echo one\necho two  ', file_path: '', shortcut: 'Ctrl+K',
       group_id: 2, delay_ms: 0, sort_order: 0,
     }))
 
@@ -138,9 +141,40 @@ describe('MacroCatalogPanel', () => {
     await selectGroup(user, '发布流程')
     await user.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(catalogMocks.update).toHaveBeenCalledWith({
-      id: 10, name: 'Inspect prod', command: 'echo updated\necho done', shortcut: 'Ctrl+I',
+      id: 10, name: 'Inspect prod', command: 'echo updated\necho done', file_path: '', shortcut: 'Ctrl+I',
       group_id: 2, delay_ms: 0, sort_order: 0,
     }))
+  })
+
+  it('creates, displays, executes, and clears local file macros', async () => {
+    catalogMocks.list.mockResolvedValue([
+      ...macros,
+      { id: 12, name: 'Script', shortcut: '', command: '', file_path: '/opt/mssh/deploy.sh', group_id: 1, delay_ms: 0, sort_order: 2 },
+    ])
+    const user = userEvent.setup()
+    renderPanel()
+
+    expect(await screen.findByText('Script')).toBeInTheDocument()
+    expect(screen.getAllByText('文件').length).toBeGreaterThan(0)
+    expect(screen.getByTitle('/opt/mssh/deploy.sh')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '执行宏 Script' }))
+    expect(catalogMocks.execute).toHaveBeenCalledWith(expect.objectContaining({
+      id: '12', filePath: '/opt/mssh/deploy.sh', command: '',
+    }), { requireTerminalSurface: true })
+
+    await user.click(screen.getByRole('button', { name: '添加宏' }))
+    await user.type(screen.getByLabelText('名称'), 'Local script')
+    await user.type(screen.getByLabelText('本地脚本文件'), '/opt/mssh/task.sh')
+    await user.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(catalogMocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Local script', command: '', file_path: '/opt/mssh/task.sh',
+    })))
+
+    await user.click(screen.getByRole('button', { name: '编辑宏 Script' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('本地脚本文件')).toHaveValue('/opt/mssh/deploy.sh')
+    await user.click(within(dialog).getByRole('button', { name: '清除' }))
+    expect(within(dialog).getByLabelText('本地脚本文件')).toHaveValue('')
   })
 
   it('creates, edits, and deletes custom groups while protecting the default group', async () => {

@@ -9,12 +9,12 @@ export type MacroEditorRequest =
 
 export function emptyMacroDraft(groups: readonly MacroGroupItem[], groupId?: string): MacroDraft {
   const defaultID = defaultMacroGroupID(groups)
-  return { name: '', shortcut: '', command: '', groupId: groupId ?? defaultID, delayMs: 0, sortOrder: 0 }
+  return { name: '', shortcut: '', command: '', filePath: '', groupId: groupId ?? defaultID, delayMs: 0, sortOrder: 0 }
 }
 
 export function macroDraftFrom(macro: MacroItem): MacroDraft {
   return {
-    id: macro.id, name: macro.name, shortcut: macro.shortcut, command: macro.command,
+    id: macro.id, name: macro.name, shortcut: macro.shortcut, command: macro.command, filePath: macro.filePath,
     groupId: macro.groupId, delayMs: macro.delayMs, sortOrder: macro.sortOrder,
   }
 }
@@ -55,7 +55,7 @@ export function useMacroEditorState(groups: readonly MacroGroupItem[]) {
       return true
     }
     if (!draft.name.trim()) { setError(t('宏名称不能为空')); return false }
-    if (!draft.command.trim()) { setError(t('宏命令不能为空')); return false }
+    if (!draft.command.trim() && !draft.filePath.trim()) { setError(t('宏命令或本地文件不能为空')); return false }
     return true
   }
   return {

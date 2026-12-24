@@ -21,6 +21,7 @@ func TestDecodeSnapshotMigratesLegacyMacroTables(t *testing.T) {
 	delete(data.Tables, "macro_groups")
 	for _, row := range data.Tables["macros"] {
 		delete(row, "group_id")
+		delete(row, "file_path")
 	}
 	content, err := json.Marshal(data)
 	require.NoError(t, err)
@@ -73,7 +74,7 @@ func TestDecodeSnapshotPreservesCurrentMacroGroups(t *testing.T) {
 		"created_at": "2026-01-01 00:00:00", "updated_at": "2026-01-01 00:00:00",
 	})
 	data.Tables["macros"] = []map[string]any{{
-		"id": int64(1), "name": "deploy", "command": "echo ok", "shortcut": "", "delay_ms": int64(0),
+		"id": int64(1), "name": "deploy", "command": "", "file_path": "/opt/mssh/deploy.sh", "shortcut": "", "delay_ms": int64(0),
 		"group_id": int64(2), "sort_order": int64(0), "created_at": "2026-01-01 00:00:00",
 	}}
 	content, err := json.Marshal(data)
@@ -95,7 +96,7 @@ func TestRestoreSnapshotIncludesMacroGroupsAndMacros(t *testing.T) {
 		"created_at": "2026-01-01 00:00:00", "updated_at": "2026-01-01 00:00:00",
 	})
 	data.Tables["macros"] = []map[string]any{{
-		"id": int64(1), "name": "deploy", "command": "echo ok", "shortcut": "", "delay_ms": int64(0),
+		"id": int64(1), "name": "deploy", "command": "", "file_path": "/opt/mssh/deploy.sh", "shortcut": "", "delay_ms": int64(0),
 		"group_id": int64(2), "sort_order": int64(0), "created_at": "2026-01-01 00:00:00",
 	}}
 	require.NoError(t, validateSnapshot(source, data))
@@ -107,6 +108,10 @@ func TestRestoreSnapshotIncludesMacroGroupsAndMacros(t *testing.T) {
 	var groupID int64
 	require.NoError(t, source.QueryRow("SELECT group_id FROM macros WHERE id = 1").Scan(&groupID))
 	assert.Equal(t, int64(2), groupID)
+	var command, filePath string
+	require.NoError(t, source.QueryRow("SELECT command, file_path FROM macros WHERE id = 1").Scan(&command, &filePath))
+	assert.Empty(t, command)
+	assert.Equal(t, "/opt/mssh/deploy.sh", filePath)
 }
 
 func TestValidateSnapshotRejectsInvalidMacroGroups(t *testing.T) {
@@ -183,6 +188,7 @@ func TestValidateSnapshotRejectsInvalidMacroRows(t *testing.T) {
 		{name: "invalid id", field: "id", value: int64(0)},
 		{name: "empty name", field: "name", value: " "},
 		{name: "empty command", field: "command", value: " "},
+		{name: "invalid file path", field: "file_path", value: "bad\x00path"},
 		{name: "invalid shortcut", field: "shortcut", value: int64(1)},
 		{name: "negative delay", field: "delay_ms", value: int64(-1)},
 		{name: "missing group", field: "group_id", value: int64(999)},
@@ -225,7 +231,7 @@ func snapshotMacroGroupRow(id int64, name string, isDefault bool, sortOrder int6
 
 func snapshotMacroRow(id, groupID int64) map[string]any {
 	return map[string]any{
-		"id": id, "name": "deploy", "command": "echo ok", "shortcut": "", "delay_ms": int64(0),
+		"id": id, "name": "deploy", "command": "echo ok", "file_path": "", "shortcut": "", "delay_ms": int64(0),
 		"group_id": groupID, "sort_order": int64(0), "created_at": "2026-01-01 00:00:00",
 	}
 }

@@ -72,6 +72,7 @@ type MacroInput struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	Command   string `json:"command"`
+	FilePath  string `json:"file_path"`
 	Shortcut  string `json:"shortcut"`
 	DelayMs   int    `json:"delay_ms"`
 	GroupID   int64  `json:"group_id"`
@@ -79,11 +80,11 @@ type MacroInput struct {
 }
 
 func (input MacroInput) Macro() Macro {
-	return Macro{ID: input.ID, Name: input.Name, Command: input.Command, Shortcut: input.Shortcut, DelayMs: input.DelayMs, GroupID: input.GroupID, SortOrder: input.SortOrder}
+	return Macro{ID: input.ID, Name: input.Name, Command: input.Command, FilePath: input.FilePath, Shortcut: input.Shortcut, DelayMs: input.DelayMs, GroupID: input.GroupID, SortOrder: input.SortOrder}
 }
 
 func MacroInputFrom(macro Macro) MacroInput {
-	return MacroInput{ID: macro.ID, Name: macro.Name, Command: macro.Command, Shortcut: macro.Shortcut, DelayMs: macro.DelayMs, GroupID: macro.GroupID, SortOrder: macro.SortOrder}
+	return MacroInput{ID: macro.ID, Name: macro.Name, Command: macro.Command, FilePath: macro.FilePath, Shortcut: macro.Shortcut, DelayMs: macro.DelayMs, GroupID: macro.GroupID, SortOrder: macro.SortOrder}
 }
 
 type MacroGroupInput struct {

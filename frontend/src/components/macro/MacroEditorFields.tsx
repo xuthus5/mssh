@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { LabeledSelect } from '@/components/ui/labeled-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import { MacroFilePicker } from '@/components/macro/MacroFilePicker'
 import { t } from '@/i18n'
 import type { MacroGroupItem } from '@/lib/macroCatalog'
 import type { MacroDraft, MacroGroupDraft } from '@/hooks/useMacroCatalog'
@@ -30,6 +31,7 @@ export function MacroEditorFields({ draft, groups, busy, onChange }: MacroFields
       <Input disabled={busy} value={draft.shortcut} maxLength={64}
         onChange={(event) => onChange({ shortcut: event.target.value })} />
     </label>
+    <MacroFilePicker value={draft.filePath} busy={busy} onChange={(filePath) => onChange({ filePath })} />
     <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">{t('命令')}
       <Textarea aria-label={t('命令')} disabled={busy} value={draft.command} rows={9} maxLength={32768}
         className="min-h-40 resize-y font-mono text-xs"

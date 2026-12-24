@@ -232,6 +232,23 @@ describe('useSession behavior', () => {
     expect(useAppStore.getState().tabs).toHaveLength(1)
   })
 
+  it('executes batch file macros by id', async () => {
+    registerInitial({ sessions: [bindingSession(5, 'One', null)] })
+    __registerHandler(service + 'TerminalService.Open', async (sessionID: number) => `term-${sessionID}`)
+    const executeByID = vi.fn(async () => {})
+    __registerHandler(service + 'MacroService.ExecuteByID', executeByID)
+
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    let batchResults: Awaited<ReturnType<typeof result.current.batchExecuteMacro>> = []
+    await act(async () => {
+      batchResults = await result.current.batchExecuteMacro(['5'], { id: 12, command: '' })
+    })
+
+    expect(executeByID).toHaveBeenCalledWith('term-5', 12)
+    expect(batchResults).toEqual([expect.objectContaining({ sessionId: '5', success: true, terminalId: 'term-5' })])
+  })
+
   it('keeps batch macro results when post-batch asset refresh fails', async () => {
     registerInitial({ sessions: [bindingSession(5, 'One', null), bindingSession(6, 'Two', null)] })
     __registerHandler(service + 'TerminalService.Open', async (sessionID: number) => `term-${sessionID}`)

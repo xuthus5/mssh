@@ -14,7 +14,7 @@ import { t } from '@/i18n'
 
 
 interface Props { open: boolean; terminalID: string; sessionID: number; onClose: () => void }
-interface MacroItem { id: number; name: string; command: string; shortcut: string }
+interface MacroItem { id: number; name: string; command: string; file_path?: string; shortcut: string }
 type MacroState =
   | { status: 'idle' | 'loading' | 'ready'; items: MacroItem[]; error: '' }
   | { status: 'error'; items: MacroItem[]; error: string }
@@ -25,6 +25,11 @@ function errorMessage(error: unknown): string {
 
 function commandWithEnter(command: string): string {
   return /[\r\n]$/.test(command) ? command : `${command}\r`
+}
+
+async function executeTerminalMacro(terminalID: string, macro: MacroItem) {
+  if (macro.file_path) return MacroService.ExecuteByID(terminalID, macro.id)
+  return MacroService.Execute(terminalID, macro.command)
 }
 
 function useMacroCatalog(open: boolean) {
@@ -109,8 +114,8 @@ function MacroList({ state, busy, onExecute, onRetry }: {
   if (state.items.length === 0) return <span className="text-xs text-muted-foreground">{t('暂无可用宏')}</span>
   return <div className="flex max-h-16 flex-1 flex-wrap gap-1.5 overflow-y-auto pr-1">
     {state.items.map((macro) => <Button key={macro.id} type="button" size="xs" variant="secondary" disabled={busy}
-      aria-label={t('执行宏 ${}', macro.name)} title={macro.command} onClick={() => onExecute(macro)}>
-      {macro.name}{macro.shortcut && <Badge variant="outline" className="h-4 px-1 text-[10px]">{macro.shortcut}</Badge>}
+      aria-label={t('执行宏 ${}', macro.name)} title={macro.file_path || macro.command} onClick={() => onExecute(macro)}>
+      {macro.name}{macro.file_path && <Badge variant="outline" className="h-4 px-1 text-[10px]">{t('文件')}</Badge>}{macro.shortcut && <Badge variant="outline" className="h-4 px-1 text-[10px]">{macro.shortcut}</Badge>}
     </Button>)}
   </div>
 }
@@ -183,9 +188,9 @@ export function TerminalComposePanel({ open, terminalID, sessionID, onClose }: P
     terminal.focus()
   }, [content, setError, terminalID])
   const executeMacro = useCallback(async (macro: MacroItem) => {
-    const succeeded = await run(async () => { await MacroService.Execute(terminalID, macro.command) }, t('宏执行失败'))
+    const succeeded = await run(async () => { await executeTerminalMacro(terminalID, macro) }, t('宏执行失败'))
     if (!succeeded) return
-    recordCommand(sessionID, macro.command)
+    if (!macro.file_path) recordCommand(sessionID, macro.command)
     useAppStore.getState().terminalPool.get(terminalID)?.terminal.focus()
   }, [run, sessionID, terminalID])
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

@@ -6,7 +6,7 @@ import { useHostKeyPromptDialog } from '@/store/hostKeyPromptDialog'
 import { toast } from '@/components/ui/toast'
 import { logger } from '@/lib/logger'
 import { markIntentionalDisconnect, reconnectSessionTab } from '@/hooks/sessionReconnect'
-import { runBatchDeleteSessions, runBatchSessions } from '@/lib/sessionBatch'
+import { runBatchDeleteSessions, runBatchSessions, type BatchMacroTarget } from '@/lib/sessionBatch'
 import { cancelTransfersForSessions, closeTerminalTabsForSessions, openSessionTab } from '@/hooks/sessionTabLifecycle'
 import type { Session } from '@/lib/sessionModels'
 import { t } from '@/i18n'
@@ -79,15 +79,15 @@ export function useConnectSession(options: SessionConnectionOptions) {
 export function useBatchSessionActions(options: SessionConnectionOptions) {
   const runBatch = useBatchRunner(options)
   const batchConnect = useCallback((sessionIDs: string[]) => runBatch(sessionIDs), [runBatch])
-  const batchExecuteMacro = useCallback((sessionIDs: string[], command: string) => runBatch(sessionIDs, command), [runBatch])
+  const batchExecuteMacro = useCallback((sessionIDs: string[], macro: string | BatchMacroTarget) => runBatch(sessionIDs, macro), [runBatch])
   const batchDeleteSessions = useBatchDeleteSessions(options)
   return { batchConnect, batchExecuteMacro, batchDeleteSessions }
 }
 
 function useBatchRunner(options: SessionConnectionOptions) {
-  return useCallback(async (sessionIDs: string[], command?: string) => {
+  return useCallback(async (sessionIDs: string[], macro?: string | BatchMacroTarget) => {
     const selected = selectSessions(options.sessions, sessionIDs)
-    const results = await runBatchSessions(selected, command)
+    const results = await runBatchSessions(selected, macro)
     refreshAssets(options.refreshAssets, 'batch post-refresh failed')
     return results
   }, [options.refreshAssets, options.sessions])

@@ -33,6 +33,10 @@ export function Execute(terminalID: string, command: string): $CancellablePromis
     return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.Execute", terminalID, command);
 }
 
+export function ExecuteByID(terminalID: string, macroID: number): $CancellablePromise<void> {
+    return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.ExecuteByID", terminalID, macroID);
+}
+
 export function List(): $CancellablePromise<model$0.Macro[]> {
     return $Call.ByName("github.com/xuthus5/mssh/internal/service.MacroService.List").then(($result: any) => {
         return $$createType4($result);

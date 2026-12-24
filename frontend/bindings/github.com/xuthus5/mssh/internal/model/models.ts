@@ -2378,6 +2378,7 @@ export class Macro {
     "id": number;
     "name": string;
     "command": string;
+    "file_path": string;
     "shortcut": string;
     "delay_ms": number;
     "group_id": number;
@@ -2394,6 +2395,9 @@ export class Macro {
         }
         if (!("command" in $$source)) {
             this["command"] = "";
+        }
+        if (!("file_path" in $$source)) {
+            this["file_path"] = "";
         }
         if (!("shortcut" in $$source)) {
             this["shortcut"] = "";
@@ -2497,6 +2501,7 @@ export class MacroInput {
     "id": number;
     "name": string;
     "command": string;
+    "file_path": string;
     "shortcut": string;
     "delay_ms": number;
     "group_id": number;
@@ -2512,6 +2517,9 @@ export class MacroInput {
         }
         if (!("command" in $$source)) {
             this["command"] = "";
+        }
+        if (!("file_path" in $$source)) {
+            this["file_path"] = "";
         }
         if (!("shortcut" in $$source)) {
             this["shortcut"] = "";

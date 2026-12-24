@@ -111,6 +111,9 @@ func snapshotMacroFromRow(row map[string]any) (model.Macro, error) {
 	if macro.Command, err = snapshotStringField(row, "command"); err != nil {
 		return model.Macro{}, err
 	}
+	if macro.FilePath, err = snapshotOptionalStringField(row, "file_path"); err != nil {
+		return model.Macro{}, err
+	}
 	if macro.Shortcut, err = snapshotNullableStringField(row, "shortcut"); err != nil {
 		return model.Macro{}, err
 	}

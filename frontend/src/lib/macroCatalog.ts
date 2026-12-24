@@ -12,6 +12,7 @@ export interface MacroItem {
   name: string
   shortcut: string
   command: string
+  filePath: string
   groupId: string
   delayMs: number
   sortOrder: number
@@ -21,6 +22,7 @@ interface MacroValue {
   id: number
   name: string
   command: string
+  file_path?: string
   shortcut?: string
   delay_ms?: number
   group_id?: number
@@ -56,6 +58,7 @@ export function mapMacros(values: readonly MacroValue[] | null | undefined, grou
     const groupID = macro.group_id ? String(macro.group_id) : defaultID
     return {
       id: String(macro.id), name: macro.name, shortcut: macro.shortcut ?? '', command: macro.command,
+      filePath: macro.file_path?.trim() ?? '',
       groupId: groups.some((group) => group.id === groupID) ? groupID : defaultID,
       delayMs: macro.delay_ms ?? 0, sortOrder: macro.sort_order ?? 0,
     }
@@ -75,6 +78,10 @@ export function groupMacroSections(groups: readonly MacroGroupItem[], macros: re
 
 export function macroCommandPreview(command: string): string {
   return command.split(/\r?\n/).find((line) => line.trim())?.trim() ?? ''
+}
+
+export function macroPreview(macro: MacroItem): string {
+  return macro.filePath || macroCommandPreview(macro.command)
 }
 
 export function macroLineCount(command: string): number {

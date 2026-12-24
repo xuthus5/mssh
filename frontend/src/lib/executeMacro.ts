@@ -9,6 +9,13 @@ export interface ExecuteMacroOptions {
   requireTerminalSurface?: boolean
 }
 
+export interface MacroExecutionTarget {
+  id: string | number
+  command?: string
+}
+
+export type MacroExecutionInput = string | MacroExecutionTarget
+
 function isTerminalTab(tab: Tab | undefined): tab is Extract<Tab, { type: 'terminal' }> {
   return Boolean(tab && tab.type === 'terminal')
 }
@@ -35,7 +42,7 @@ function resolveTargetTerminalID(tab: Extract<Tab, { type: 'terminal' }>) {
 
 /** Send a macro/command to the active terminal pane with commercial failure feedback. */
 export async function executeMacroOnActiveTerminal(
-  command: string,
+  macro: MacroExecutionInput,
   options: ExecuteMacroOptions = {},
 ): Promise<void> {
   const requireTerminalSurface = options.requireTerminalSurface === true
@@ -51,8 +58,10 @@ export async function executeMacroOnActiveTerminal(
     return
   }
   try {
-    await MacroService.Execute(terminalID, command)
-    recordCommand(tab.sessionId, command)
+    if (typeof macro === 'string') await MacroService.Execute(terminalID, macro)
+    else await MacroService.ExecuteByID(terminalID, Number(macro.id))
+    const command = typeof macro === 'string' ? macro : macro.command ?? ''
+    if (command) recordCommand(tab.sessionId, command)
     // Return keyboard focus to the terminal so a following Enter does not
     // re-trigger the sidebar/workspace macro item that was just clicked.
     useAppStore.getState().terminalPool.get(terminalID)?.terminal?.focus()

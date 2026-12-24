@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button'
 import { MacroGroupSection } from '@/components/macro/MacroGroupSection'
 import { t } from '@/i18n'
 import { MACRO_DRAG_TYPE, isDragPayload, readDragPayload } from '@/lib/dragDrop'
+import type { MacroExecutionInput } from '@/lib/executeMacro'
 import { groupMacroSections, type MacroGroupItem, type MacroItem } from '@/lib/macroCatalog'
 
 export interface MacroCatalogActions {
-  onExecute: (command: string) => void
+  onExecute: (macro: MacroExecutionInput) => void
   onNewMacro: (groupId?: string) => void
   onNewGroup: () => void
   onEditMacro: (macro: MacroItem) => void
