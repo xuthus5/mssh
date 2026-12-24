@@ -75,11 +75,16 @@ export function MacroCatalogPanel(props: Props) {
     catalog.setActionError('')
     editor.openGroup(group)
   }, [catalog.setActionError, editor.openGroup])
+  const moveMacro = useCallback((macroID: string, groupID: string) => {
+    catalog.setActionError('')
+    void catalog.moveMacro(macroID, groupID).catch((error: unknown) => { logger.error('move macro failed', error) })
+  }, [catalog])
   return <>
     <MacroCatalogView title={props.title} groups={catalog.groups} macros={catalog.macros}
       loading={catalog.loading} busy={catalog.mutationBusy} error={catalog.error}
       actionError={editor.request ? '' : catalog.actionError} showRefresh={props.showRefresh}
       onRefresh={() => { void catalog.reload() }} onExecute={onExecute}
+      onMoveMacro={moveMacro}
       onNewMacro={(groupId) => openMacro(undefined, groupId)} onNewGroup={() => openGroup()}
       onEditMacro={(macro) => openMacro(macro)} onDeleteMacro={(macro) => { void removal.removeMacro(macro) }}
       onEditGroup={(group) => openGroup(group)} onDeleteGroup={(group) => { void removal.removeGroup(group) }} />

@@ -64,6 +64,7 @@ The desktop app has an authenticated unified local IPC transport available for r
 - Optional per-session startup command executed automatically after login, including multiline commands
 - Session context menu: connect, edit, duplicate, quick rename, copy credentials, delete
 - Folder context menu: create a session in that folder with the group preselected
+- Drag sessions between folders or back to the root
 - Import/export for MSSH, PuTTY, SecureCRT, and MobaXterm CSV formats
 - Batch update, delete, and macro execution across selected sessions
 
@@ -76,7 +77,7 @@ The desktop app has an authenticated unified local IPC transport available for r
 
 ### Automation
 
-- Grouped multiline macros with a unified tree editor; scripts are sent as one block with a single trailing Enter when missing
+- Grouped multiline macros with drag-to-regroup and a unified tree editor; scripts are sent as one block with a single trailing Enter when missing
 - SSH key generation and key management
 - Port forwarding for local, remote, and dynamic tunnels
 - Session recording and playback

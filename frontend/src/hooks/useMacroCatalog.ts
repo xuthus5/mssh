@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { defaultMacroGroupID } from '@/lib/macroCatalog'
 import { useMacroCatalogLoader } from '@/hooks/useMacroCatalogLoader'
 import { useMacroCatalogMutations } from '@/hooks/useMacroCatalogMutations'
@@ -24,7 +24,8 @@ export function useMacroCatalog(sourceLabel = 'macros') {
   const actionActive = useRef(false)
   const source = useRef(Symbol(sourceLabel)).current
   const state = useMacroCatalogLoader(sourceLabel, source, actionActive)
-  const mutations = useMacroCatalogMutations({ reload: state.reload, waitForLoad: state.waitForLoad, source })
+  const macroMap = useMemo(() => new Map(state.macros.map((macro) => [macro.id, macro])), [state.macros])
+  const mutations = useMacroCatalogMutations({ reload: state.reload, waitForLoad: state.waitForLoad, source, macroMap })
   const mutationBusy = useMacroMutationState((current) => current.busy)
   const runAction = useCallback(<T,>(operation: () => Promise<T>) => {
     actionActive.current = true
@@ -38,6 +39,7 @@ export function useMacroCatalog(sourceLabel = 'macros') {
     mutationBusy,
     defaultGroupID: defaultMacroGroupID(state.groups),
     saveMacro: (draft: MacroDraft) => runAction(() => mutations.saveMacro(draft)),
+    moveMacro: (macroID: string, groupID: string) => runAction(() => mutations.moveMacro(macroID, groupID)),
     deleteMacro: (id: string) => runAction(() => mutations.deleteMacro(id)),
     saveGroup: (draft: MacroGroupDraft) => runAction(() => mutations.saveGroup(draft)),
     deleteGroup: (id: string) => runAction(() => mutations.deleteGroup(id)),

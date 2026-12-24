@@ -1,7 +1,9 @@
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import type { DragEventHandler, ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
+import { MACRO_DRAG_TYPE, setDragPayload } from '@/lib/dragDrop'
 import { macroCommandPreview, macroLineCount, type MacroGroupItem, type MacroItem } from '@/lib/macroCatalog'
 
 interface Props {
@@ -16,11 +18,17 @@ interface Props {
   onDeleteMacro: (macro: MacroItem) => void
   onEditGroup: (group: MacroGroupItem) => void
   onDeleteGroup: (group: MacroGroupItem) => void
+  dragOver?: boolean
+  onDragOver?: DragEventHandler<HTMLDivElement>
+  onDragLeave?: DragEventHandler<HTMLDivElement>
+  onDrop?: DragEventHandler<HTMLDivElement>
 }
 
 export function MacroGroupSection(props: Props) {
   const { group, macros, expanded, busy } = props
-  return <div role="treeitem" aria-expanded={expanded} aria-label={t('宏分组 ${}', group.name)}>
+  return <div role="treeitem" aria-expanded={expanded} aria-label={t('宏分组 ${}', group.name)}
+    onDragOver={props.onDragOver} onDragLeave={props.onDragLeave} onDrop={props.onDrop}
+    className={`rounded-lg transition-colors ${props.dragOver ? 'bg-primary/10 ring-1 ring-primary/40' : ''}`}>
     <GroupHeader {...props} />
     {expanded ? <div role="group" className="ml-3 border-l border-border/70 pl-1.5">
       {macros.length === 0 ? <p className="px-2 py-2 text-xs text-muted-foreground">{t('该分组暂无宏')}</p>
@@ -63,8 +71,11 @@ interface MacroRowProps {
 
 function MacroRow({ macro, busy, onExecute, onEdit, onDelete }: MacroRowProps) {
   const lines = macroLineCount(macro.command)
-  return <div role="treeitem" aria-label={macro.name} draggable
-    onDragStart={(event) => { event.dataTransfer.setData('text/plain', macro.command) }}
+  return <div role="treeitem" aria-label={macro.name} draggable={!busy}
+    onDragStart={(event) => {
+      setDragPayload(event, MACRO_DRAG_TYPE, macro.id)
+      event.dataTransfer?.setData('text/plain', macro.command)
+    }}
     className="group flex items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-muted/50">
     <button type="button" disabled={busy} aria-label={t('执行宏 ${}', macro.name)} title={macro.command}
       className="flex min-w-0 flex-1 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -88,7 +99,7 @@ function IconAction({ label, disabled, onClick, children }: {
   label: string
   disabled: boolean
   onClick: () => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return <Button type="button" size="icon-xs" variant="ghost" aria-label={label} title={label} disabled={disabled} onClick={onClick}>{children}</Button>
 }

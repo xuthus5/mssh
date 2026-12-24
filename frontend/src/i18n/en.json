@@ -1344,6 +1344,7 @@
   "私钥": "Private key",
   "私钥内容": "Private key content",
   "私钥属于敏感凭据。仅复制到可信位置，不要通过聊天、邮件或日志传输。": "Private keys are sensitive. Copy only to trusted places; do not send via chat, email, or logs.",
+  "移动宏失败": "Failed to move macro",
   "移动会话失败: ${}": "Failed to move session: ${}",
   "移动中…": "Moving…",
   "移动到": "Move to",

@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import {
   ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem,
   ContextMenuSeparator, ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent,
@@ -10,6 +10,8 @@ import { VirtualList } from '@/components/ui/virtual-list'
 import type { SessionTreeNode } from '@/lib/sessionTreeModel'
 import { t } from '@/i18n'
 import { useSessionTreeNavigation } from '@/components/session/useSessionTreeNavigation'
+import { SESSION_DRAG_TYPE, isDragPayload, readDragPayload, setDragPayload } from '@/lib/dragDrop'
+import { SessionRootDropZone } from '@/components/session/SessionRootDropZone'
 
 interface Props {
   folders: Folder[]
@@ -36,8 +38,9 @@ const ROW = 32
 const VIRTUALIZE_AFTER = 80
 
 export default function SessionTree(props: Props) {
-  const { folders, sessions, onConnect, onSelectFolder, navigationOnly = false, revealAll = false } = props
+  const { folders, sessions, onConnect, onSelectFolder, onMoveToFolder, navigationOnly = false, revealAll = false } = props
   const treeRef = useRef<HTMLDivElement>(null)
+  const [dragTarget, setDragTarget] = useState<string | null>(null)
   const navigation = useSessionTreeNavigation({ folders, sessions, revealAll, expandedFolderIDs: props.expandedFolderIDs, onExpandedFolderIDsChange: props.onExpandedFolderIDsChange, onConnect, onSelectFolder })
   const renderNode = (node: SessionTreeNode, index: number) => (
     <TreeRow
@@ -51,6 +54,9 @@ export default function SessionTree(props: Props) {
         treeRef.current?.focus()
       }}
       onToggleFolder={navigation.toggleFolder}
+      dragTarget={dragTarget}
+      onDragTargetChange={setDragTarget}
+      onMoveToFolder={onMoveToFolder}
     />
   )
 
@@ -68,9 +74,10 @@ export default function SessionTree(props: Props) {
       }}
     >
       <div className="mb-2 px-1 text-xs font-medium text-muted-foreground">{t('会话列表')}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <SessionRootDropZone active={dragTarget === 'root'} onDragTargetChange={setDragTarget}
+        sessions={sessions} onMoveToFolder={onMoveToFolder}>
         <SessionTreeRows navigation={navigation} renderNode={renderNode} />
-      </div>
+      </SessionRootDropZone>
     </div>
   )
 }
@@ -97,8 +104,11 @@ interface TreeRowProps {
   active: boolean
   navigationOnly: boolean
   folders: Folder[]
+  sessions: Session[]
   onActivate: () => void
   onToggleFolder: (id: string) => void
+  onDragTargetChange: (target: string | null) => void
+  dragTarget: string | null
   onSelectFolder?: (folderId: string) => void
   onConnect: (sessionId: string) => void
   onEditSession?: (session: Session) => void
@@ -119,16 +129,20 @@ function TreeRow(props: TreeRowProps) {
 
 function FolderTreeRow(props: TreeRowProps & { node: Extract<SessionTreeNode, { kind: 'folder' }> }) {
   const folder = props.node.folder
+  const canDrop = !props.navigationOnly && Boolean(props.onMoveToFolder)
+  const dragHandlers = canDrop ? folderDragHandlers(props, folder) : {}
+  const dragOver = props.dragTarget === `folder:${folder.id}`
   const row = (
       <div
         id={props.node.id}
         role="treeitem"
         aria-expanded={props.node.expanded}
         aria-selected={props.active}
-        className={`flex cursor-pointer select-none items-center gap-1 rounded px-1 py-1 text-sm hover:bg-muted/50 ${props.active ? 'bg-muted' : ''}`}
+        className={`flex cursor-pointer select-none items-center gap-1 rounded px-1 py-1 text-sm transition-colors hover:bg-muted/50 ${props.active ? 'bg-muted' : ''} ${dragOver ? 'bg-primary/10 ring-1 ring-primary/40' : ''}`}
         style={{ paddingLeft: 4 + props.node.depth * 12 }}
         onClick={() => { props.onActivate(); props.onToggleFolder(folder.id); props.onSelectFolder?.(folder.id) }}
         onDoubleClick={(event: MouseEvent) => { event.preventDefault(); event.stopPropagation() }}
+        {...dragHandlers}
       >
         <span className="shrink-0">{props.node.expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}</span>
         <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -144,20 +158,56 @@ function FolderTreeRow(props: TreeRowProps & { node: Extract<SessionTreeNode, { 
   </TreeContextMenu>
 }
 
+function folderDragHandlers(props: TreeRowProps & { node: Extract<SessionTreeNode, { kind: 'folder' }> }, folder: Folder) {
+  return {
+    onDragOver: (event: DragEvent<HTMLDivElement>) => {
+      if (!isDragPayload(event, SESSION_DRAG_TYPE)) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.dataTransfer.dropEffect = 'move'
+      props.onDragTargetChange(`folder:${folder.id}`)
+    },
+    onDragLeave: (event: DragEvent<HTMLDivElement>) => {
+      if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+      props.onDragTargetChange(null)
+    },
+    onDrop: (event: DragEvent<HTMLDivElement>) => {
+      if (!isDragPayload(event, SESSION_DRAG_TYPE)) return
+      event.preventDefault()
+      event.stopPropagation()
+      props.onDragTargetChange(null)
+      const sessionID = readDragPayload(event, SESSION_DRAG_TYPE)
+      const session = props.sessions.find((item) => item.id === sessionID)
+      if (session && session.folderId !== folder.id) {
+        void Promise.resolve(props.onMoveToFolder?.(sessionID, folder.id)).catch(() => undefined)
+      }
+    },
+  }
+}
+
 function SessionTreeRow(props: TreeRowProps & { node: Extract<SessionTreeNode, { kind: 'session' }> }) {
   const session = props.node.session
+  const canDrag = !props.navigationOnly && Boolean(props.onMoveToFolder)
   const detail = t('主机：${}\n端口：${}\n用户：${}', session.host, session.port, session.username)
   const row = (
     <div
       id={props.node.id}
       role="treeitem"
+      draggable={canDrag}
       aria-selected={props.active}
       title={detail}
       aria-label={session.name}
-      className={`flex cursor-pointer select-none items-center gap-1 rounded px-1 py-1 text-sm hover:bg-muted/50 ${props.active ? 'bg-muted' : ''}`}
+      className={`flex select-none items-center gap-1 rounded px-1 py-1 text-sm hover:bg-muted/50 ${canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${props.active ? 'bg-muted' : ''}`}
       style={{ paddingLeft: 4 + props.node.depth * 12 }}
       onClick={props.onActivate}
       onDoubleClick={(event: MouseEvent) => { event.preventDefault(); props.onConnect(session.id) }}
+      onDragStart={(event) => {
+        event.stopPropagation()
+        setDragPayload(event, SESSION_DRAG_TYPE, session.id)
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+      }}
+      onDragOver={(event) => { if (isDragPayload(event, SESSION_DRAG_TYPE)) event.stopPropagation() }}
+      onDrop={(event) => { if (isDragPayload(event, SESSION_DRAG_TYPE)) event.stopPropagation() }}
     >
       <Server className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate">{session.name}</span>

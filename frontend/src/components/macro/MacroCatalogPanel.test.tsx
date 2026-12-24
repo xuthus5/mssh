@@ -31,6 +31,7 @@ vi.mock('@/lib/executeMacro', () => ({ executeMacroOnActiveTerminal: catalogMock
 vi.mock('@/lib/confirmDialog', () => ({ requestConfirm: catalogMocks.confirm }))
 
 import { MacroCatalogPanel } from '@/components/macro/MacroCatalogPanel'
+import { MACRO_DRAG_TYPE } from '@/lib/dragDrop'
 import { resetMacroMutationCoordinator } from '@/lib/macroMutationCoordinator'
 
 const defaultGroup = { id: 1, name: '默认分组', is_default: true, sort_order: 0, created_at: '', updated_at: '' }
@@ -82,6 +83,32 @@ describe('MacroCatalogPanel', () => {
 
     await user.click(screen.getByRole('button', { name: '执行宏 Inspect' }))
     expect(catalogMocks.execute).toHaveBeenCalledWith('echo one\necho two', { requireTerminalSurface: true })
+  })
+
+  it('moves a macro to another group when dropped on its header', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    const macro = await screen.findByRole('treeitem', { name: 'Inspect' })
+    const target = screen.getByRole('treeitem', { name: '宏分组 发布流程' })
+    const store = new Map<string, string>()
+    const dataTransfer = {
+      types: [] as string[],
+      setData: vi.fn((type: string, value: string) => { store.set(type, value); dataTransfer.types = [...store.keys()] }),
+      getData: vi.fn((type: string) => store.get(type) ?? ''),
+    }
+
+    fireEvent.dragStart(macro, { dataTransfer })
+    fireEvent.dragOver(target, { dataTransfer })
+    expect(dataTransfer.getData(MACRO_DRAG_TYPE)).toBe('10')
+    expect(dataTransfer.getData('text/plain')).toBe('echo one\necho two')
+    expect(target).toHaveClass('ring-primary/40')
+    fireEvent.drop(target, { dataTransfer })
+
+    await waitFor(() => expect(catalogMocks.update).toHaveBeenCalledWith({
+      id: 10, name: 'Inspect', command: 'echo one\necho two', shortcut: 'Ctrl+I',
+      group_id: 2, delay_ms: 0, sort_order: 0,
+    }))
+    expect(catalogMocks.listGroups).toHaveBeenCalledTimes(2)
   })
 
   it('creates and edits multiline macros with group selection', async () => {

@@ -14,6 +14,7 @@ vi.mock('@/components/ui/context-menu', () => ({
 }))
 
 import SessionTree from '@/components/session/SessionTree'
+import { SESSION_DRAG_TYPE } from '@/lib/dragDrop'
 
 const folders = [
   { id: 'f1', name: '生产环境', parentId: null, isDefault: false },
@@ -25,6 +26,36 @@ const sessions = [
 ]
 
 describe('SessionTree behavior', () => {
+  it('moves a session into a folder and back to the root by drag and drop', () => {
+    const onMoveToFolder = vi.fn()
+    const { rerender } = render(<SessionTree folders={folders} sessions={sessions} onConnect={vi.fn()} onMoveToFolder={onMoveToFolder} revealAll />)
+    const source = screen.getByRole('treeitem', { name: 'web-01' })
+    const target = screen.getByRole('treeitem', { name: /生产环境/ })
+    const root = screen.getByRole('group', { name: '根目录' })
+    const store = new Map<string, string>()
+    const dataTransfer = {
+      types: [] as string[],
+      dropEffect: 'none',
+      effectAllowed: 'all',
+      setData: vi.fn((type: string, value: string) => { store.set(type, value); dataTransfer.types = [...store.keys()] }),
+      getData: vi.fn((type: string) => store.get(type) ?? ''),
+    }
+
+    fireEvent.dragStart(source, { dataTransfer })
+    expect(dataTransfer.getData(SESSION_DRAG_TYPE)).toBe('s1')
+    fireEvent.dragOver(target, { dataTransfer })
+    expect(target).toHaveClass('ring-primary/40')
+    fireEvent.drop(target, { dataTransfer })
+    expect(onMoveToFolder).toHaveBeenCalledWith('s1', 'f1')
+
+    rerender(<SessionTree folders={folders} sessions={[{ ...sessions[0], folderId: 'f1' }, sessions[1]]} onConnect={vi.fn()} onMoveToFolder={onMoveToFolder} revealAll />)
+    fireEvent.dragStart(screen.getByRole('treeitem', { name: 'web-01' }), { dataTransfer })
+    fireEvent.dragOver(root, { dataTransfer })
+    fireEvent.drop(root, { dataTransfer })
+    expect(onMoveToFolder).toHaveBeenCalledWith('s1', null)
+    expect(onMoveToFolder).toHaveBeenCalledTimes(2)
+  })
+
   it('supports keyboard expansion, collapse, and folder selection', () => {
     const onSelectFolder = vi.fn()
     render(<SessionTree folders={folders} sessions={sessions} onConnect={vi.fn()} onSelectFolder={onSelectFolder} navigationOnly />)

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type DragEvent } from 'react'
 import { FolderPlus, Plus, RefreshCw } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { MacroGroupSection } from '@/components/macro/MacroGroupSection'
 import { t } from '@/i18n'
+import { MACRO_DRAG_TYPE, isDragPayload, readDragPayload } from '@/lib/dragDrop'
 import { groupMacroSections, type MacroGroupItem, type MacroItem } from '@/lib/macroCatalog'
 
 export interface MacroCatalogActions {
@@ -14,6 +15,7 @@ export interface MacroCatalogActions {
   onDeleteMacro: (macro: MacroItem) => void
   onEditGroup: (group: MacroGroupItem) => void
   onDeleteGroup: (group: MacroGroupItem) => void
+  onMoveMacro?: (macroId: string, groupId: string) => void | Promise<void>
 }
 
 interface Props extends MacroCatalogActions {
@@ -30,6 +32,7 @@ interface Props extends MacroCatalogActions {
 
 export function MacroCatalogView(props: Props) {
   const [expanded, setExpanded] = useState<Set<string> | null>(null)
+  const [dragTarget, setDragTarget] = useState<string | null>(null)
   const sections = useMemo(() => groupMacroSections(props.groups, props.macros), [props.groups, props.macros])
   const initialExpanded = useMemo(() => new Set(props.groups.filter((group) => group.isDefault).map((group) => group.id)), [props.groups])
   const visibleExpanded = expanded ?? initialExpanded
@@ -39,6 +42,18 @@ export function MacroCatalogView(props: Props) {
     else next.add(id)
     return next
   })
+  const moveToGroup = (groupId: string) => (event: DragEvent<HTMLDivElement>) => {
+    if (props.busy || !isDragPayload(event, MACRO_DRAG_TYPE)) return
+    event.preventDefault()
+    event.stopPropagation()
+    setDragTarget(null)
+    const macroID = readDragPayload(event, MACRO_DRAG_TYPE)
+    if (macroID) void Promise.resolve(props.onMoveMacro?.(macroID, groupId)).catch(() => undefined)
+  }
+  const leaveGroup = (groupId: string) => (event: DragEvent<HTMLDivElement>) => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+    setDragTarget((current) => current === groupId ? null : current)
+  }
   return <section className="flex min-h-0 flex-1 flex-col" aria-label={t('宏目录')}>
     <CatalogHeader {...props} />
     {props.error ? <Alert variant="destructive" className="mx-2 mb-2"><AlertDescription className="flex items-center justify-between gap-2 text-xs">
@@ -50,7 +65,13 @@ export function MacroCatalogView(props: Props) {
         : sections.map(({ group, macros }) => <MacroGroupSection key={group.id} group={group} macros={macros}
           expanded={visibleExpanded.has(group.id)} busy={props.busy} onToggle={() => toggle(group.id)}
           onExecute={props.onExecute} onNewMacro={(id) => props.onNewMacro(id)} onEditMacro={props.onEditMacro}
-          onDeleteMacro={props.onDeleteMacro} onEditGroup={props.onEditGroup} onDeleteGroup={props.onDeleteGroup} />)}
+          onDeleteMacro={props.onDeleteMacro} onEditGroup={props.onEditGroup} onDeleteGroup={props.onDeleteGroup}
+          dragOver={dragTarget === group.id} onDragOver={(event) => {
+            if (props.busy || !isDragPayload(event, MACRO_DRAG_TYPE)) return
+            event.preventDefault()
+            setDragTarget(group.id)
+          }} onDragLeave={leaveGroup(group.id)}
+          onDrop={moveToGroup(group.id)} />)}
     </div>
   </section>
 }

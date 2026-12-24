@@ -10,6 +10,7 @@ const workspace = vi.hoisted(() => ({
   updateFolder: vi.fn(async () => {}),
   createSession: vi.fn(async () => {}),
   updateSession: vi.fn(async () => {}),
+  moveSession: vi.fn(async () => {}),
   connect: vi.fn(async () => {}),
   loading: false,
   error: '',
@@ -42,6 +43,7 @@ vi.mock('@/components/session/SessionTree', () => ({
     <button type="button" onClick={() => props.onEditSession?.(props.sessions[0])}>tree-edit</button>
     <button type="button" onClick={() => props.onCreateSessionInFolder?.('child')}>tree-create-in-folder</button>
     <button type="button" onClick={() => props.onSelectFolder?.('child')}>tree-select</button>
+    <button type="button" onClick={() => props.onMoveToFolder?.(props.sessions[0]?.id, 'child')}>tree-move</button>
   </div>,
 }))
 vi.mock('@/components/layout/SidebarDialogs', () => ({
@@ -150,6 +152,15 @@ describe('Sidebar behavior', () => {
     act(() => useAppStore.getState().activateWorkspace('sessions'))
 
     expect(screen.getByTestId('tree-expanded')).toHaveTextContent('expanded:parent')
+  })
+
+  it('wires session drag moves to the workspace mutation', async () => {
+    const user = userEvent.setup()
+    render(<Sidebar />)
+
+    await user.click(screen.getByRole('button', { name: 'tree-move' }))
+
+    expect(workspace.moveSession).toHaveBeenCalledWith('root', 'child')
   })
 
   it('coordinates folder and session dialogs', async () => {
