@@ -15,13 +15,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// ipcClient tracks one frontend IPC connection. All outbound frames
-// (RPC responses and events) go through a single writer goroutine so frames are
-// delivered to the frontend in the order wails emitted them.
+// ipcClient tracks one frontend IPC connection. All outbound frames go through
+// one writer goroutine. RPC responses take priority over events, and control
+// events take priority over bulk terminal output while preserving FIFO order
+// within each class.
 type wailsWSClient struct {
 	conn    *websocket.Conn
 	writeCh chan []byte // RPC responses; kept as writeCh for test compatibility.
-	eventCh chan []byte
+	events  *wsEventBuffer
 	done    chan struct{}
 	once    sync.Once
 	inbound chan []byte
@@ -29,42 +30,51 @@ type wailsWSClient struct {
 
 const (
 	wsRPCQueueSize     = 64
-	wsEventQueueSize   = 256
 	wsInboundQueueSize = 128
 	wsMaxConcurrentRPC = 8
 	wsMaxMessageBytes  = 1 << 20
-	wsEnqueueTimeout   = 100 * time.Millisecond
 	wsShutdownTimeout  = 2 * time.Second
 )
 
+func newWailsWSClient(conn *websocket.Conn) *wailsWSClient {
+	return &wailsWSClient{
+		conn:    conn,
+		writeCh: make(chan []byte, wsRPCQueueSize),
+		events:  newWSEventBuffer(),
+		inbound: make(chan []byte, wsInboundQueueSize),
+		done:    make(chan struct{}),
+	}
+}
+
 func (c *wailsWSClient) close() {
-	c.once.Do(func() { close(c.done) })
+	c.once.Do(func() {
+		if c.events != nil {
+			c.events.close()
+		}
+		close(c.done)
+	})
 }
 
 func (c *wailsWSClient) enqueueRPC(payload []byte) bool {
-	timer := time.NewTimer(wsEnqueueTimeout)
-	defer timer.Stop()
+	select {
+	case <-c.done:
+		return false
+	default:
+	}
 	select {
 	case c.writeCh <- payload:
 		return true
-	case <-c.done:
-		return false
-	case <-timer.C:
-		c.close()
-		if c.conn != nil {
-			_ = c.conn.CloseNow()
-		}
+	default:
 		return false
 	}
 }
 
-func (c *wailsWSClient) enqueueEvent(payload []byte) bool {
-	select {
-	case c.eventCh <- payload:
-		return true
-	case <-c.done:
-		return false
-	}
+func (c *wailsWSClient) enqueueControlEvent(payload []byte) bool {
+	return c.events.push(payload, wsEventControl)
+}
+
+func (c *wailsWSClient) enqueueOutputEvent(payload []byte) bool {
+	return c.events.push(payload, wsEventOutput)
 }
 
 func (c *wailsWSClient) writeLoop(ctx context.Context) {
@@ -77,21 +87,26 @@ func (c *wailsWSClient) writeLoop(ctx context.Context) {
 }
 
 func (c *wailsWSClient) nextPayload(ctx context.Context) ([]byte, bool) {
-	select {
-	case payload := <-c.writeCh:
-		return payload, true
-	default:
-	}
-	select {
-	case payload := <-c.writeCh:
-		return payload, true
-	case payload := <-c.eventCh:
-		return payload, true
-	case <-c.done:
-		return nil, false
-	case <-ctx.Done():
-		c.close()
-		return nil, false
+	for {
+		select {
+		case payload := <-c.writeCh:
+			return payload, true
+		default:
+		}
+		if payload, ok := c.events.pop(); ok {
+			return payload, true
+		}
+		select {
+		case payload := <-c.writeCh:
+			return payload, true
+		case <-c.events.notify:
+			continue
+		case <-c.done:
+			return nil, false
+		case <-ctx.Done():
+			c.close()
+			return nil, false
+		}
 	}
 }
 

@@ -9,46 +9,79 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	msshevent "github.com/xuthus5/mssh/pkg/event"
 )
 
-func TestWailsWSClientEnqueueEventAppliesBackpressure(t *testing.T) {
-	client := &wailsWSClient{
-		eventCh: make(chan []byte, 1),
-		done:    make(chan struct{}),
-	}
-	client.eventCh <- []byte("first")
-	enqueued := make(chan bool, 1)
-	go func() { enqueued <- client.enqueueEvent([]byte("second")) }()
+func TestWailsWSClientPrioritizesControlEventsOverOutput(t *testing.T) {
+	client := newWailsWSClient(nil)
+	require.True(t, client.enqueueOutputEvent([]byte("output")))
+	require.True(t, client.enqueueControlEvent([]byte("session:state")))
 
-	select {
-	case <-enqueued:
-		t.Fatal("event was dropped instead of applying backpressure")
-	case <-client.done:
-		t.Fatal("full event queue closed the IPC client")
-	case <-time.After(20 * time.Millisecond):
-	}
-
-	assert.Equal(t, []byte("first"), <-client.eventCh)
-	require.True(t, <-enqueued)
-	assert.Equal(t, []byte("second"), <-client.eventCh)
+	payload, ok := client.nextPayload(context.Background())
+	require.True(t, ok)
+	assert.Equal(t, []byte("session:state"), payload)
+	payload, ok = client.nextPayload(context.Background())
+	require.True(t, ok)
+	assert.Equal(t, []byte("output"), payload)
 }
 
-func TestWailsWSClientEnqueueEventUnblocksWhenClosed(t *testing.T) {
-	client := &wailsWSClient{
-		eventCh: make(chan []byte, 1),
-		done:    make(chan struct{}),
-	}
-	client.eventCh <- []byte("full")
-	enqueued := make(chan bool, 1)
-	go func() { enqueued <- client.enqueueEvent([]byte("blocked")) }()
+func TestWailsWSClientPrioritizesRPCResponsesOverEvents(t *testing.T) {
+	client := newWailsWSClient(nil)
+	require.True(t, client.enqueueControlEvent([]byte("session:state")))
+	require.True(t, client.enqueueRPC([]byte("rpc")))
+
+	payload, ok := client.nextPayload(context.Background())
+	require.True(t, ok)
+	assert.Equal(t, []byte("rpc"), payload)
+}
+
+func TestWailsWSClientQueueEventAfterCloseFails(t *testing.T) {
+	client := newWailsWSClient(nil)
 	client.close()
 
-	select {
-	case accepted := <-enqueued:
-		assert.False(t, accepted)
-	case <-time.After(time.Second):
-		t.Fatal("event enqueue did not unblock after client close")
+	assert.False(t, client.enqueueControlEvent([]byte("control")))
+	assert.False(t, client.enqueueOutputEvent([]byte("output")))
+	assert.False(t, client.enqueueRPC([]byte("rpc")))
+}
+
+func TestWailsWSClientRPCPressureDropsResponseWithoutClosing(t *testing.T) {
+	client := newWailsWSClient(nil)
+	for range wsRPCQueueSize {
+		require.True(t, client.enqueueRPC([]byte("queued")))
 	}
+
+	assert.False(t, client.enqueueRPC([]byte("dropped")))
+	select {
+	case <-client.done:
+		t.Fatal("full RPC queue closed the IPC client")
+	default:
+	}
+
+	<-client.writeCh
+	require.True(t, client.enqueueRPC([]byte("after-drain")))
+}
+
+func TestWailsWSTransportDispatchesControlEventAheadOfOutput(t *testing.T) {
+	client := newWailsWSClient(nil)
+	transport := NewUnifiedIPCTransport(nil)
+	transport.clients[nil] = client
+
+	transport.DispatchWailsEvent(&application.CustomEvent{
+		Name: msshevent.TerminalOutput,
+		Data: msshevent.TerminalOutputPayload{TerminalID: "term-1", Sequence: 1, Data: []byte("x")},
+	})
+	transport.DispatchWailsEvent(&application.CustomEvent{
+		Name: msshevent.ConnectionState,
+		Data: map[string]any{"state": "disconnected"},
+	})
+
+	payload, ok := client.nextPayload(context.Background())
+	require.True(t, ok)
+	assert.Contains(t, string(payload), msshevent.ConnectionState)
+	payload, ok = client.nextPayload(context.Background())
+	require.True(t, ok)
+	assert.Contains(t, string(payload), msshevent.TerminalOutput)
 }
 
 func TestWailsWSTransportEventPressureKeepsRPCAlive(t *testing.T) {
@@ -58,7 +91,7 @@ func TestWailsWSTransportEventPressureKeepsRPCAlive(t *testing.T) {
 	conn := dialWSTransport(t, url)
 	waitClientCount(t, transport, 1)
 
-	const eventCount = wsEventQueueSize * 2
+	const eventCount = 512
 	dispatched := make(chan struct{})
 	go func() {
 		defer close(dispatched)

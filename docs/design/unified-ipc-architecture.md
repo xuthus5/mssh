@@ -41,8 +41,9 @@ The transport URL contains a per-process random token. The server binds only to 
 - Calls already sent when the socket closes are rejected rather than replayed, avoiding duplicate side effects.
 - The client reconnects with exponential backoff after an unexpected disconnect.
 - A reconnect notification causes mounted terminal panes to re-attach and release any stale output pause state.
-- Event delivery uses the same ordered writer queue as RPC responses.
-- A full event queue applies backpressure to the producer instead of dropping events or closing the WebSocket. This keeps event order intact and leaves the connection available for RPC and recovery.
+- Outbound frames share one writer with priority order: RPC responses, control events such as `session:state`, then bulk `terminal:output` events. FIFO order is preserved within each class so an output flood cannot delay RPC or connection-state recovery.
+- Control events and terminal output use separate queues. Terminal output remains ordered by its sequence field, while state and error events can overtake queued output.
+- A full RPC queue drops the current response instead of closing the WebSocket. The frontend times out that call, while terminal input and the IPC connection remain available for recovery.
 - Terminal output remains lossless through the existing terminal output flow-control and attach/recovery logic; binary terminal frames are a follow-up optimization after protocol metrics confirm JSON encoding is a bottleneck.
 
 ## Migration Boundary

@@ -10,6 +10,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	msshevent "github.com/xuthus5/mssh/pkg/event"
 )
 
 type wsRPCRequest struct {
@@ -34,13 +36,7 @@ func (t *wailsWSTransport) handleWebSocket(rw http.ResponseWriter, req *http.Req
 		return
 	}
 	conn.SetReadLimit(wsMaxMessageBytes)
-	client := &wailsWSClient{
-		conn:    conn,
-		writeCh: make(chan []byte, wsRPCQueueSize),
-		eventCh: make(chan []byte, wsEventQueueSize),
-		inbound: make(chan []byte, wsInboundQueueSize),
-		done:    make(chan struct{}),
-	}
+	client := newWailsWSClient(conn)
 	t.addClient(client)
 	defer t.removeClient(client)
 	ctx, cancel := context.WithCancel(req.Context())
@@ -210,7 +206,11 @@ func (t *wailsWSTransport) DispatchWailsEvent(event *application.CustomEvent) {
 	}
 	t.mu.RUnlock()
 	for _, client := range clients {
-		if !client.enqueueEvent(payload) && t.logger != nil {
+		enqueue := client.enqueueControlEvent
+		if event.Name == msshevent.TerminalOutput {
+			enqueue = client.enqueueOutputEvent
+		}
+		if !enqueue(payload) && t.logger != nil {
 			t.logger.Debug("drop event for disconnected ws client")
 		}
 	}
