@@ -119,7 +119,7 @@ func TestRunAIAgentCLIWithOwnMCPRequiresRunningEndpoint(t *testing.T) {
 	binDir := t.TempDir()
 	installAIAgentTestLauncher(t, binDir, "custom-cli", "TestAIAgentCLIProcessHelper")
 	setAIAgentTestPath(t, binDir)
-	service, session := newMCPServerTestService(t)
+	service, session := newAIServiceWithMCPState(t, false)
 	adapter := customAIAgentAdapter{config: model.AICustomCLI{Command: "custom-cli"}}
 	task := model.AIAgentTask{ID: 1, SessionID: session.ID, SessionName: "session", Prompt: "inspect"}
 
@@ -133,10 +133,7 @@ func TestRunAIAgentCLIWithOwnMCPReturnsStdout(t *testing.T) {
 	installAIAgentTestLauncher(t, binDir, "custom-cli", "TestAIAgentCLIProcessHelper")
 	setAIAgentTestPath(t, binDir)
 	t.Setenv("MSSH_AGENT_CLI_PROCESS_MODE", "success")
-	service, session := newMCPServerTestService(t)
-	_, err := service.StartAgentMCPServer(model.AIMCPServerInput{SessionID: session.ID})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, service.StopAgentMCPServer()) })
+	service, session := newAIServiceWithMCPState(t, true)
 	adapter := customAIAgentAdapter{config: model.AICustomCLI{Command: "custom-cli"}}
 	task := model.AIAgentTask{ID: 1, SessionID: session.ID, SessionName: "session", Prompt: "inspect host"}
 
@@ -151,10 +148,7 @@ func TestRunAIAgentCLIWithOwnMCPAcceptsPlainTextOutput(t *testing.T) {
 	installAIAgentTestLauncher(t, binDir, "custom-cli", "TestAIAgentCLIProcessHelper")
 	setAIAgentTestPath(t, binDir)
 	t.Setenv("MSSH_AGENT_CLI_PROCESS_MODE", "invalid")
-	service, session := newMCPServerTestService(t)
-	_, err := service.StartAgentMCPServer(model.AIMCPServerInput{SessionID: session.ID})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, service.StopAgentMCPServer()) })
+	service, session := newAIServiceWithMCPState(t, true)
 	adapter := customAIAgentAdapter{config: model.AICustomCLI{Command: "custom-cli"}}
 	task := model.AIAgentTask{ID: 1, SessionID: session.ID, SessionName: "session", Prompt: "inspect"}
 
@@ -175,6 +169,21 @@ func TestRunAIAgentCLIProcessReturnsStdout(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, output, "assistant")
+}
+
+func newAIServiceWithMCPState(t *testing.T, running bool) (*AIService, *model.Session) {
+	t.Helper()
+	db := testutil.NewTestDB(t)
+	session, err := store.CreateSession(db, model.Session{
+		Name: "session", Host: "127.0.0.1", Port: 22, Username: "root",
+		AuthMethod: model.AuthPassword, KeepAlive: 30,
+	})
+	require.NoError(t, err)
+	macroService := NewMacroService(db, nil, testutil.NewTestLogger())
+	mcpService := NewMCPService(db, nil, nil, macroService, nil, testutil.NewTestLogger())
+	mcpService.running = running
+	service := NewAIService(db, nil, nil, testutil.NewTestLogger(), WithAIMCPRunningChecker(mcpService.IsRunning))
+	return service, session
 }
 
 func TestDetectCustomAICLI(t *testing.T) {

@@ -19,8 +19,6 @@ import (
 	"github.com/xuthus5/mssh/internal/model"
 )
 
-const aiAgentMCPProtocolVersion = "2025-03-26"
-
 type aiAgentCLIAdapter interface {
 	Command(workDir, mcpURL, token, prompt string) (*exec.Cmd, error)
 	ValidateEvent(line []byte) error
@@ -104,7 +102,7 @@ func (s *AIService) runLocalCLIAgent(ctx context.Context, task model.AIAgentTask
 // endpoint and passes no credentials; the CLI's stdout becomes the task result.
 func (s *AIService) runAIAgentCLIWithOwnMCP(ctx context.Context, adapter aiAgentCLIAdapter, workDir string, task model.AIAgentTask, settings model.AISettings) (string, error) {
 	if !s.agentMCPServerRunning() {
-		return "", fmt.Errorf("MSSH MCP 服务未启动：请先在 AI 设置 → Agent → MCP 服务 中启动（并绑定到目标会话），再运行使用自有 MCP 的自定义 CLI 任务")
+		return "", fmt.Errorf("MSSH MCP 服务未启动：请先在设置 → MCP 服务器中启动，再运行使用自有 MCP 的自定义 CLI 任务")
 	}
 	prompt, err := buildOwnMCPAgentPrompt(task)
 	if err != nil {
@@ -118,9 +116,10 @@ func (s *AIService) runAIAgentCLIWithOwnMCP(ctx context.Context, adapter aiAgent
 }
 
 func (s *AIService) agentMCPServerRunning() bool {
-	s.mcp.mu.Lock()
-	defer s.mcp.mu.Unlock()
-	return s.mcp.server != nil
+	if s.mcpRunning == nil {
+		return false
+	}
+	return s.mcpRunning()
 }
 
 // buildOwnMCPAgentPrompt describes the task for a CLI that already has the mssh
@@ -132,7 +131,7 @@ func buildOwnMCPAgentPrompt(task model.AIAgentTask) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s\n使用已注册的 mssh MCP 工具操作目标会话完成该任务，完成后直接输出最终结果。", taskPrompt), nil
+	return fmt.Sprintf("%s\n使用已注册的 mssh MCP 工具，先调用 mssh_list_sessions 找到目标会话，再显式传入 session_id 完成任务；完成后直接输出最终结果。", taskPrompt), nil
 }
 
 type aiAgentCLIProcess struct {

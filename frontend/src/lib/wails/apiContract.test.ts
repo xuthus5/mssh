@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AboutService, AIService, AssetCatalogService, AuditService, CommandHistoryService, FileService, FontService,
-  KeyService, LogService, MacroService, SecurityService, SerialService, SessionService, SettingService,
-  SyncService, TerminalService, ThemeService, TunnelService,
+  KeyService, LogService, MacroService, MCPService, SecurityService, SerialService, SessionService,
+  SettingService, SyncService, TerminalService, ThemeService, TunnelService,
 } from '@/lib/wails'
 import { __clearHandlers, __registerHandler } from '@/test/__mocks__/wails-runtime'
 
@@ -10,8 +10,8 @@ type ServiceModule = Record<string, unknown>
 
 const services: Record<string, ServiceModule> = {
   AboutService, AIService, AssetCatalogService, AuditService, CommandHistoryService, FileService, FontService,
-  KeyService, LogService, MacroService, SecurityService, SerialService, SessionService, SettingService,
-  SyncService, TerminalService, ThemeService, TunnelService,
+  KeyService, LogService, MacroService, MCPService, SecurityService, SerialService, SessionService,
+  SettingService, SyncService, TerminalService, ThemeService, TunnelService,
 }
 const generatedModules = import.meta.glob(
   '../../../bindings/github.com/xuthus5/mssh/internal/service/*service.ts',

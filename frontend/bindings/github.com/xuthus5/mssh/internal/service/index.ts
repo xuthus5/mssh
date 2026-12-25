@@ -10,6 +10,7 @@ import * as FileService from "./fileservice.js";
 import * as FontService from "./fontservice.js";
 import * as KeyService from "./keyservice.js";
 import * as LogService from "./logservice.js";
+import * as MCPService from "./mcpservice.js";
 import * as MacroService from "./macroservice.js";
 import * as SecurityService from "./securityservice.js";
 import * as SerialService from "./serialservice.js";
@@ -29,6 +30,7 @@ export {
     FontService,
     KeyService,
     LogService,
+    MCPService,
     MacroService,
     SecurityService,
     SerialService,

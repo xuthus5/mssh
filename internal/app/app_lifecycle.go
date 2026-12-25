@@ -121,6 +121,9 @@ func (a *App) shutdownCoreOperations() {
 	if a.AI != nil {
 		a.AI.Shutdown()
 	}
+	if a.MCP != nil {
+		a.MCP.Shutdown()
+	}
 	if a.Tunnel != nil {
 		a.Tunnel.StopOperations()
 	}

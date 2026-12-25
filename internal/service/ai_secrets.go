@@ -11,12 +11,18 @@ const aiKeychainService = "mssh.ai"
 
 type aiSecretStore struct {
 	keychain crypto.KeychainAdapter
+	service  string
+	label    string
 	mu       sync.RWMutex
 	volatile map[string][]byte
 }
 
 func newAISecretStore(keychain crypto.KeychainAdapter) *aiSecretStore {
-	return &aiSecretStore{keychain: keychain, volatile: make(map[string][]byte)}
+	return newKeychainSecretStore(keychain, aiKeychainService, "AI")
+}
+
+func newKeychainSecretStore(keychain crypto.KeychainAdapter, service, label string) *aiSecretStore {
+	return &aiSecretStore{keychain: keychain, service: service, label: label, volatile: make(map[string][]byte)}
 }
 
 func (s *aiSecretStore) get(account string) (string, bool, error) {
@@ -29,9 +35,9 @@ func (s *aiSecretStore) get(account string) (string, bool, error) {
 	if s.keychain == nil {
 		return "", false, nil
 	}
-	data, err := s.keychain.Get(aiKeychainService, account)
+	data, err := s.keychain.Get(s.service, account)
 	if err != nil {
-		return "", false, fmt.Errorf("read AI secret: %w", err)
+		return "", false, fmt.Errorf("read %s secret: %w", s.label, err)
 	}
 	return string(data), len(data) > 0, nil
 }
@@ -41,7 +47,7 @@ func (s *aiSecretStore) set(account, value string) bool {
 		return false
 	}
 	if s.keychain != nil && s.keychain.IsAvailable() {
-		if err := s.keychain.Set(aiKeychainService, account, []byte(value)); err == nil {
+		if err := s.keychain.Set(s.service, account, []byte(value)); err == nil {
 			s.replaceVolatile(account, nil)
 			return true
 		}
@@ -52,8 +58,8 @@ func (s *aiSecretStore) set(account, value string) bool {
 
 func (s *aiSecretStore) delete(account string) error {
 	if s.keychain != nil {
-		if err := s.keychain.Delete(aiKeychainService, account); err != nil {
-			return fmt.Errorf("delete AI secret: %w", err)
+		if err := s.keychain.Delete(s.service, account); err != nil {
+			return fmt.Errorf("delete %s secret: %w", s.label, err)
 		}
 	}
 	s.replaceVolatile(account, nil)

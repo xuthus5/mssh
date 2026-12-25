@@ -32,3 +32,9 @@ func WithAIAgentRuntime(sessions *SessionService, eventBus EventBus) AIServiceOp
 		service.eventBus = eventBus
 	}
 }
+
+func WithAIMCPRunningChecker(checker func() bool) AIServiceOption {
+	return func(service *AIService) {
+		service.mcpRunning = checker
+	}
+}

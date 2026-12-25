@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CustomCLICard } from '@/components/settings/CustomCLICard'
 import { LabeledSelect, type LabeledSelectOption } from '@/components/ui/labeled-select'
-import { MCPServerCard } from '@/components/settings/MCPServerCard'
 import { Switch } from '@/components/ui/switch'
 import type { AISettingsController } from '@/hooks/useAISettings'
 import { t } from '@/i18n'
@@ -20,7 +19,6 @@ const fallbackInteraction = {
   history_retention_days: 30,
   max_conversations: 100,
   agent: { default_engine: AIAgentEngine.AIAgentEngineNative, default_cli: AIAgentCLI.AIAgentCLICodex, allow_codex: false, custom_clis: [] },
-  mcp: { session_id: 0, port: 0 },
 }
 
 export function AIAgentPanel({ controller, draft, update = () => undefined }: { controller: AISettingsController; draft?: AISettingsInput; update?: (changes: Partial<AISettingsInput>) => void }) {
@@ -32,7 +30,6 @@ export function AIAgentPanel({ controller, draft, update = () => undefined }: { 
       <DefaultEngineCard agent={agent} setAgent={setAgent} agents={controller.agents} />
       <AgentCLIStatusCard controller={controller} detecting={controller.pending === 'agents'} />
       <CustomCLICard agent={agent} setAgent={setAgent} />
-      <MCPServerCard />
     </div>
   )
 }

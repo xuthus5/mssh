@@ -641,7 +641,6 @@ export class AIInteractionSettings {
     "history_retention_days": number;
     "max_conversations": number;
     "agent": AIAgentSettings;
-    "mcp": AIMCPServerSettings;
 
     /** Creates a new AIInteractionSettings instance. */
     constructor($$source: Partial<AIInteractionSettings> = {}) {
@@ -675,9 +674,6 @@ export class AIInteractionSettings {
         if (!("agent" in $$source)) {
             this["agent"] = (new AIAgentSettings());
         }
-        if (!("mcp" in $$source)) {
-            this["mcp"] = (new AIMCPServerSettings());
-        }
 
         Object.assign(this, $$source);
     }
@@ -687,110 +683,11 @@ export class AIInteractionSettings {
      */
     static createFrom($$source: any = {}): AIInteractionSettings {
         const $$createField9_0 = $$createType9;
-        const $$createField10_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("agent" in $$parsedSource) {
             $$parsedSource["agent"] = $$createField9_0($$parsedSource["agent"]);
         }
-        if ("mcp" in $$parsedSource) {
-            $$parsedSource["mcp"] = $$createField10_0($$parsedSource["mcp"]);
-        }
         return new AIInteractionSettings($$parsedSource as Partial<AIInteractionSettings>);
-    }
-}
-
-export class AIMCPServerInput {
-    "session_id": number;
-    "port": number;
-
-    /** Creates a new AIMCPServerInput instance. */
-    constructor($$source: Partial<AIMCPServerInput> = {}) {
-        if (!("session_id" in $$source)) {
-            this["session_id"] = 0;
-        }
-        if (!("port" in $$source)) {
-            this["port"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new AIMCPServerInput instance from a string or object.
-     */
-    static createFrom($$source: any = {}): AIMCPServerInput {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new AIMCPServerInput($$parsedSource as Partial<AIMCPServerInput>);
-    }
-}
-
-/**
- * AIMCPServerSettings configures the user-started, loopback-only MCP endpoint
- * that external CLI tools connect to.
- */
-export class AIMCPServerSettings {
-    "session_id": number;
-    "port": number;
-
-    /** Creates a new AIMCPServerSettings instance. */
-    constructor($$source: Partial<AIMCPServerSettings> = {}) {
-        if (!("session_id" in $$source)) {
-            this["session_id"] = 0;
-        }
-        if (!("port" in $$source)) {
-            this["port"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new AIMCPServerSettings instance from a string or object.
-     */
-    static createFrom($$source: any = {}): AIMCPServerSettings {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new AIMCPServerSettings($$parsedSource as Partial<AIMCPServerSettings>);
-    }
-}
-
-export class AIMCPServerStatus {
-    "running": boolean;
-    "url": string;
-    "token": string;
-    "session_id": number;
-    "session_name": string;
-    "port": number;
-
-    /** Creates a new AIMCPServerStatus instance. */
-    constructor($$source: Partial<AIMCPServerStatus> = {}) {
-        if (!("running" in $$source)) {
-            this["running"] = false;
-        }
-        if (!("url" in $$source)) {
-            this["url"] = "";
-        }
-        if (!("token" in $$source)) {
-            this["token"] = "";
-        }
-        if (!("session_id" in $$source)) {
-            this["session_id"] = 0;
-        }
-        if (!("session_name" in $$source)) {
-            this["session_name"] = "";
-        }
-        if (!("port" in $$source)) {
-            this["port"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new AIMCPServerStatus instance from a string or object.
-     */
-    static createFrom($$source: any = {}): AIMCPServerStatus {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new AIMCPServerStatus($$parsedSource as Partial<AIMCPServerStatus>);
     }
 }
 
@@ -915,7 +812,7 @@ export class AIProviderProfile {
      * Creates a new AIProviderProfile instance from a string or object.
      */
     static createFrom($$source: any = {}): AIProviderProfile {
-        const $$createField15_0 = $$createType11;
+        const $$createField15_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("custom_headers" in $$parsedSource) {
             $$parsedSource["custom_headers"] = $$createField15_0($$parsedSource["custom_headers"]);
@@ -996,7 +893,7 @@ export class AIProviderProfileInput {
      * Creates a new AIProviderProfileInput instance from a string or object.
      */
     static createFrom($$source: any = {}): AIProviderProfileInput {
-        const $$createField14_0 = $$createType11;
+        const $$createField14_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("custom_headers" in $$parsedSource) {
             $$parsedSource["custom_headers"] = $$createField14_0($$parsedSource["custom_headers"]);
@@ -1223,9 +1120,9 @@ export class AISettings {
      * Creates a new AISettings instance from a string or object.
      */
     static createFrom($$source: any = {}): AISettings {
-        const $$createField2_0 = $$createType12;
-        const $$createField3_0 = $$createType13;
-        const $$createField4_0 = $$createType14;
+        const $$createField2_0 = $$createType11;
+        const $$createField3_0 = $$createType12;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("interaction" in $$parsedSource) {
             $$parsedSource["interaction"] = $$createField2_0($$parsedSource["interaction"]);
@@ -1264,8 +1161,8 @@ export class AISettingsDashboard {
      * Creates a new AISettingsDashboard instance from a string or object.
      */
     static createFrom($$source: any = {}): AISettingsDashboard {
-        const $$createField0_0 = $$createType15;
-        const $$createField1_0 = $$createType17;
+        const $$createField0_0 = $$createType14;
+        const $$createField1_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("settings" in $$parsedSource) {
             $$parsedSource["settings"] = $$createField0_0($$parsedSource["settings"]);
@@ -1309,9 +1206,9 @@ export class AISettingsInput {
      * Creates a new AISettingsInput instance from a string or object.
      */
     static createFrom($$source: any = {}): AISettingsInput {
-        const $$createField2_0 = $$createType12;
-        const $$createField3_0 = $$createType18;
-        const $$createField4_0 = $$createType14;
+        const $$createField2_0 = $$createType11;
+        const $$createField3_0 = $$createType17;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("interaction" in $$parsedSource) {
             $$parsedSource["interaction"] = $$createField2_0($$parsedSource["interaction"]);
@@ -1810,7 +1707,7 @@ export class BulkAssetAssignmentInput {
      * Creates a new BulkAssetAssignmentInput instance from a string or object.
      */
     static createFrom($$source: any = {}): BulkAssetAssignmentInput {
-        const $$createField0_0 = $$createType19;
+        const $$createField0_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("session_ids" in $$parsedSource) {
             $$parsedSource["session_ids"] = $$createField0_0($$parsedSource["session_ids"]);
@@ -1843,8 +1740,8 @@ export class BulkTagUpdateInput {
      * Creates a new BulkTagUpdateInput instance from a string or object.
      */
     static createFrom($$source: any = {}): BulkTagUpdateInput {
-        const $$createField0_0 = $$createType19;
-        const $$createField1_0 = $$createType19;
+        const $$createField0_0 = $$createType18;
+        const $$createField1_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("session_ids" in $$parsedSource) {
             $$parsedSource["session_ids"] = $$createField0_0($$parsedSource["session_ids"]);
@@ -2093,8 +1990,8 @@ export class ContainerOverview {
      * Creates a new ContainerOverview instance from a string or object.
      */
     static createFrom($$source: any = {}): ContainerOverview {
-        const $$createField0_0 = $$createType21;
-        const $$createField1_0 = $$createType23;
+        const $$createField0_0 = $$createType20;
+        const $$createField1_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("engines" in $$parsedSource) {
             $$parsedSource["engines"] = $$createField0_0($$parsedSource["engines"]);
@@ -2153,6 +2050,76 @@ export class DiskMount {
         return new DiskMount($$parsedSource as Partial<DiskMount>);
     }
 }
+
+export class ExecutionApprovalRequest {
+    "id": string;
+    "source": string;
+    "risk_level": ExecutionRiskLevel;
+    "tool": string;
+    "session_id": number;
+    "session_name": string;
+    "summary": string;
+    "command_preview": string;
+    "operation_digest"?: string;
+    "created_at": string;
+    "expires_at": string;
+
+    /** Creates a new ExecutionApprovalRequest instance. */
+    constructor($$source: Partial<ExecutionApprovalRequest> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+        if (!("risk_level" in $$source)) {
+            this["risk_level"] = ExecutionRiskLevel.$zero;
+        }
+        if (!("tool" in $$source)) {
+            this["tool"] = "";
+        }
+        if (!("session_id" in $$source)) {
+            this["session_id"] = 0;
+        }
+        if (!("session_name" in $$source)) {
+            this["session_name"] = "";
+        }
+        if (!("summary" in $$source)) {
+            this["summary"] = "";
+        }
+        if (!("command_preview" in $$source)) {
+            this["command_preview"] = "";
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("expires_at" in $$source)) {
+            this["expires_at"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExecutionApprovalRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ExecutionApprovalRequest {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExecutionApprovalRequest($$parsedSource as Partial<ExecutionApprovalRequest>);
+    }
+}
+
+export enum ExecutionRiskLevel {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    ExecutionRiskReadOnly = "l0_read_only",
+    ExecutionRiskWrite = "l1_write",
+    ExecutionRiskHigh = "l2_high",
+    ExecutionRiskCritical = "l3_critical",
+};
 
 export class GistOAuthResult {
     "status": GistOAuthStatus;
@@ -2374,6 +2341,105 @@ export class ListeningPortInfo {
     }
 }
 
+export enum MCPExecutionMode {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    MCPExecutionReadOnly = "read_only",
+    MCPExecutionReadWrite = "read_write",
+    MCPExecutionReadWriteAuto = "read_write_auto",
+    MCPExecutionYolo = "yolo",
+};
+
+export class MCPServerInput {
+    "port": number;
+    "auto_start": boolean;
+    "execution_mode": MCPExecutionMode;
+    "command_timeout_seconds": number;
+    "max_output_bytes": number;
+
+    /** Creates a new MCPServerInput instance. */
+    constructor($$source: Partial<MCPServerInput> = {}) {
+        if (!("port" in $$source)) {
+            this["port"] = 0;
+        }
+        if (!("auto_start" in $$source)) {
+            this["auto_start"] = false;
+        }
+        if (!("execution_mode" in $$source)) {
+            this["execution_mode"] = MCPExecutionMode.$zero;
+        }
+        if (!("command_timeout_seconds" in $$source)) {
+            this["command_timeout_seconds"] = 0;
+        }
+        if (!("max_output_bytes" in $$source)) {
+            this["max_output_bytes"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPServerInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPServerInput {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MCPServerInput($$parsedSource as Partial<MCPServerInput>);
+    }
+}
+
+export class MCPServerStatus {
+    "running": boolean;
+    "url": string;
+    "token": string;
+    "port": number;
+    "auto_start": boolean;
+    "execution_mode": MCPExecutionMode;
+    "command_timeout_seconds": number;
+    "max_output_bytes": number;
+    "error"?: string;
+
+    /** Creates a new MCPServerStatus instance. */
+    constructor($$source: Partial<MCPServerStatus> = {}) {
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("token" in $$source)) {
+            this["token"] = "";
+        }
+        if (!("port" in $$source)) {
+            this["port"] = 0;
+        }
+        if (!("auto_start" in $$source)) {
+            this["auto_start"] = false;
+        }
+        if (!("execution_mode" in $$source)) {
+            this["execution_mode"] = MCPExecutionMode.$zero;
+        }
+        if (!("command_timeout_seconds" in $$source)) {
+            this["command_timeout_seconds"] = 0;
+        }
+        if (!("max_output_bytes" in $$source)) {
+            this["max_output_bytes"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPServerStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPServerStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MCPServerStatus($$parsedSource as Partial<MCPServerStatus>);
+    }
+}
+
 export class Macro {
     "id": number;
     "name": string;
@@ -2569,7 +2635,7 @@ export class ModelsDevCatalog {
      * Creates a new ModelsDevCatalog instance from a string or object.
      */
     static createFrom($$source: any = {}): ModelsDevCatalog {
-        const $$createField0_0 = $$createType25;
+        const $$createField0_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("providers" in $$parsedSource) {
             $$parsedSource["providers"] = $$createField0_0($$parsedSource["providers"]);
@@ -2665,7 +2731,7 @@ export class ModelsDevProvider {
      * Creates a new ModelsDevProvider instance from a string or object.
      */
     static createFrom($$source: any = {}): ModelsDevProvider {
-        const $$createField4_0 = $$createType27;
+        const $$createField4_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("models" in $$parsedSource) {
             $$parsedSource["models"] = $$createField4_0($$parsedSource["models"]);
@@ -2968,7 +3034,7 @@ export class SSHJumpHostTestInput {
      * Creates a new SSHJumpHostTestInput instance from a string or object.
      */
     static createFrom($$source: any = {}): SSHJumpHostTestInput {
-        const $$createField2_0 = $$createType28;
+        const $$createField2_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jump_host" in $$parsedSource) {
             $$parsedSource["jump_host"] = $$createField2_0($$parsedSource["jump_host"]);
@@ -3627,10 +3693,10 @@ export class Session {
      * Creates a new Session instance from a string or object.
      */
     static createFrom($$source: any = {}): Session {
-        const $$createField9_0 = $$createType30;
-        const $$createField10_0 = $$createType32;
-        const $$createField11_0 = $$createType34;
-        const $$createField15_0 = $$createType35;
+        const $$createField9_0 = $$createType29;
+        const $$createField10_0 = $$createType31;
+        const $$createField11_0 = $$createType33;
+        const $$createField15_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("environment" in $$parsedSource) {
             $$parsedSource["environment"] = $$createField9_0($$parsedSource["environment"]);
@@ -3706,7 +3772,7 @@ export class SessionCSVExportOptions {
      * Creates a new SessionCSVExportOptions instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionCSVExportOptions {
-        const $$createField0_0 = $$createType19;
+        const $$createField0_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("session_ids" in $$parsedSource) {
             $$parsedSource["session_ids"] = $$createField0_0($$parsedSource["session_ids"]);
@@ -3758,8 +3824,8 @@ export class SessionCSVImportOptions {
      * Creates a new SessionCSVImportOptions instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionCSVImportOptions {
-        const $$createField1_0 = $$createType36;
-        const $$createField2_0 = $$createType36;
+        const $$createField1_0 = $$createType35;
+        const $$createField2_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("header_mapping" in $$parsedSource) {
             $$parsedSource["header_mapping"] = $$createField1_0($$parsedSource["header_mapping"]);
@@ -3842,7 +3908,7 @@ export class SessionCSVImportSummary {
      * Creates a new SessionCSVImportSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionCSVImportSummary {
-        const $$createField5_0 = $$createType38;
+        const $$createField5_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("results" in $$parsedSource) {
             $$parsedSource["results"] = $$createField5_0($$parsedSource["results"]);
@@ -3876,7 +3942,7 @@ export class SessionCSVPreview {
      */
     static createFrom($$source: any = {}): SessionCSVPreview {
         const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType39;
+        const $$createField1_0 = $$createType38;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("headers" in $$parsedSource) {
             $$parsedSource["headers"] = $$createField0_0($$parsedSource["headers"]);
@@ -4064,8 +4130,8 @@ export class SessionInput {
      * Creates a new SessionInput instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionInput {
-        const $$createField9_0 = $$createType19;
-        const $$createField13_0 = $$createType35;
+        const $$createField9_0 = $$createType18;
+        const $$createField13_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tag_ids" in $$parsedSource) {
             $$parsedSource["tag_ids"] = $$createField9_0($$parsedSource["tag_ids"]);
@@ -4241,9 +4307,9 @@ export class SyncConfig {
      * Creates a new SyncConfig instance from a string or object.
      */
     static createFrom($$source: any = {}): SyncConfig {
-        const $$createField7_0 = $$createType40;
-        const $$createField8_0 = $$createType41;
-        const $$createField9_0 = $$createType42;
+        const $$createField7_0 = $$createType39;
+        const $$createField8_0 = $$createType40;
+        const $$createField9_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("gist" in $$parsedSource) {
             $$parsedSource["gist"] = $$createField7_0($$parsedSource["gist"]);
@@ -4310,9 +4376,9 @@ export class SyncConfigInput {
      * Creates a new SyncConfigInput instance from a string or object.
      */
     static createFrom($$source: any = {}): SyncConfigInput {
-        const $$createField7_0 = $$createType43;
-        const $$createField8_0 = $$createType44;
-        const $$createField9_0 = $$createType45;
+        const $$createField7_0 = $$createType42;
+        const $$createField8_0 = $$createType43;
+        const $$createField9_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("gist" in $$parsedSource) {
             $$parsedSource["gist"] = $$createField7_0($$parsedSource["gist"]);
@@ -4347,8 +4413,8 @@ export class SyncConflict {
      * Creates a new SyncConflict instance from a string or object.
      */
     static createFrom($$source: any = {}): SyncConflict {
-        const $$createField0_0 = $$createType46;
-        const $$createField1_0 = $$createType46;
+        const $$createField0_0 = $$createType45;
+        const $$createField1_0 = $$createType45;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("local" in $$parsedSource) {
             $$parsedSource["local"] = $$createField0_0($$parsedSource["local"]);
@@ -4410,12 +4476,12 @@ export class SyncDashboard {
      * Creates a new SyncDashboard instance from a string or object.
      */
     static createFrom($$source: any = {}): SyncDashboard {
-        const $$createField0_0 = $$createType47;
-        const $$createField4_0 = $$createType49;
-        const $$createField5_0 = $$createType50;
-        const $$createField6_0 = $$createType52;
-        const $$createField7_0 = $$createType53;
-        const $$createField8_0 = $$createType55;
+        const $$createField0_0 = $$createType46;
+        const $$createField4_0 = $$createType48;
+        const $$createField5_0 = $$createType49;
+        const $$createField6_0 = $$createType51;
+        const $$createField7_0 = $$createType52;
+        const $$createField8_0 = $$createType54;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField0_0($$parsedSource["config"]);
@@ -4573,7 +4639,7 @@ export class SyncResult {
      * Creates a new SyncResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SyncResult {
-        const $$createField2_0 = $$createType52;
+        const $$createField2_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("conflict" in $$parsedSource) {
             $$parsedSource["conflict"] = $$createField2_0($$parsedSource["conflict"]);
@@ -4791,8 +4857,8 @@ export class SystemInfo {
     static createFrom($$source: any = {}): SystemInfo {
         const $$createField4_0 = $$createType8;
         const $$createField5_0 = $$createType8;
-        const $$createField25_0 = $$createType57;
-        const $$createField26_0 = $$createType59;
+        const $$createField25_0 = $$createType56;
+        const $$createField26_0 = $$createType58;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("capabilities" in $$parsedSource) {
             $$parsedSource["capabilities"] = $$createField4_0($$parsedSource["capabilities"]);
@@ -4982,9 +5048,9 @@ export class ThemeConfigurationInput {
      * Creates a new ThemeConfigurationInput instance from a string or object.
      */
     static createFrom($$source: any = {}): ThemeConfigurationInput {
-        const $$createField0_0 = $$createType60;
-        const $$createField1_0 = $$createType62;
-        const $$createField2_0 = $$createType63;
+        const $$createField0_0 = $$createType59;
+        const $$createField1_0 = $$createType61;
+        const $$createField2_0 = $$createType62;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("global_style" in $$parsedSource) {
             $$parsedSource["global_style"] = $$createField0_0($$parsedSource["global_style"]);
@@ -5144,7 +5210,7 @@ export class ThemeImportSummary {
      * Creates a new ThemeImportSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): ThemeImportSummary {
-        const $$createField0_0 = $$createType65;
+        const $$createField0_0 = $$createType64;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("results" in $$parsedSource) {
             $$parsedSource["results"] = $$createField0_0($$parsedSource["results"]);
@@ -5217,7 +5283,7 @@ export class ThemeProfile {
      * Creates a new ThemeProfile instance from a string or object.
      */
     static createFrom($$source: any = {}): ThemeProfile {
-        const $$createField3_0 = $$createType67;
+        const $$createField3_0 = $$createType66;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("definition" in $$parsedSource) {
             $$parsedSource["definition"] = $$createField3_0($$parsedSource["definition"]);
@@ -5569,61 +5635,60 @@ const $$createType6 = AICitation.createFrom;
 const $$createType7 = $Create.Array($$createType6);
 const $$createType8 = $Create.Array($Create.Any);
 const $$createType9 = AIAgentSettings.createFrom;
-const $$createType10 = AIMCPServerSettings.createFrom;
-const $$createType11 = $Create.Map($Create.Any, $Create.Any);
-const $$createType12 = AIInteractionSettings.createFrom;
-const $$createType13 = AISearchSettings.createFrom;
-const $$createType14 = AISecuritySettings.createFrom;
-const $$createType15 = AISettings.createFrom;
-const $$createType16 = AIProviderProfile.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = AISearchSettingsInput.createFrom;
-const $$createType19 = $Create.Array($Create.Any);
-const $$createType20 = ContainerEngineInfo.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = ContainerInfo.createFrom;
-const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = ModelsDevProvider.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = ModelsDevModel.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = SSHJumpHost.createFrom;
-const $$createType29 = AssetEnvironment.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = AssetProject.createFrom;
-const $$createType32 = $Create.Nullable($$createType31);
-const $$createType33 = AssetTag.createFrom;
-const $$createType34 = $Create.Array($$createType33);
-const $$createType35 = $Create.Nullable($$createType28);
-const $$createType36 = $Create.Map($Create.Any, $Create.Any);
-const $$createType37 = SessionCSVImportResult.createFrom;
-const $$createType38 = $Create.Array($$createType37);
-const $$createType39 = $Create.Array($$createType8);
-const $$createType40 = GistSyncConfig.createFrom;
-const $$createType41 = WebDAVSyncConfig.createFrom;
-const $$createType42 = S3SyncConfig.createFrom;
-const $$createType43 = GistSyncConfigInput.createFrom;
-const $$createType44 = WebDAVSyncConfigInput.createFrom;
-const $$createType45 = S3SyncConfigInput.createFrom;
-const $$createType46 = SyncRemoteVersion.createFrom;
-const $$createType47 = SyncConfig.createFrom;
-const $$createType48 = SyncVersion.createFrom;
-const $$createType49 = $Create.Nullable($$createType48);
-const $$createType50 = $Create.Nullable($$createType46);
-const $$createType51 = SyncConflict.createFrom;
-const $$createType52 = $Create.Nullable($$createType51);
-const $$createType53 = $Create.Array($$createType48);
-const $$createType54 = SyncEvent.createFrom;
-const $$createType55 = $Create.Array($$createType54);
-const $$createType56 = NetworkInterface.createFrom;
-const $$createType57 = $Create.Array($$createType56);
-const $$createType58 = DiskMount.createFrom;
-const $$createType59 = $Create.Array($$createType58);
-const $$createType60 = TerminalGlobalStyleInput.createFrom;
-const $$createType61 = ThemeProfileInput.createFrom;
-const $$createType62 = $Create.Array($$createType61);
-const $$createType63 = ThemeAssignmentsInput.createFrom;
-const $$createType64 = ThemeImportResult.createFrom;
-const $$createType65 = $Create.Array($$createType64);
-const $$createType66 = ThemeDefinition.createFrom;
-const $$createType67 = $Create.Nullable($$createType66);
+const $$createType10 = $Create.Map($Create.Any, $Create.Any);
+const $$createType11 = AIInteractionSettings.createFrom;
+const $$createType12 = AISearchSettings.createFrom;
+const $$createType13 = AISecuritySettings.createFrom;
+const $$createType14 = AISettings.createFrom;
+const $$createType15 = AIProviderProfile.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = AISearchSettingsInput.createFrom;
+const $$createType18 = $Create.Array($Create.Any);
+const $$createType19 = ContainerEngineInfo.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = ContainerInfo.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = ModelsDevProvider.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = ModelsDevModel.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = SSHJumpHost.createFrom;
+const $$createType28 = AssetEnvironment.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = AssetProject.createFrom;
+const $$createType31 = $Create.Nullable($$createType30);
+const $$createType32 = AssetTag.createFrom;
+const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = $Create.Nullable($$createType27);
+const $$createType35 = $Create.Map($Create.Any, $Create.Any);
+const $$createType36 = SessionCSVImportResult.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = $Create.Array($$createType8);
+const $$createType39 = GistSyncConfig.createFrom;
+const $$createType40 = WebDAVSyncConfig.createFrom;
+const $$createType41 = S3SyncConfig.createFrom;
+const $$createType42 = GistSyncConfigInput.createFrom;
+const $$createType43 = WebDAVSyncConfigInput.createFrom;
+const $$createType44 = S3SyncConfigInput.createFrom;
+const $$createType45 = SyncRemoteVersion.createFrom;
+const $$createType46 = SyncConfig.createFrom;
+const $$createType47 = SyncVersion.createFrom;
+const $$createType48 = $Create.Nullable($$createType47);
+const $$createType49 = $Create.Nullable($$createType45);
+const $$createType50 = SyncConflict.createFrom;
+const $$createType51 = $Create.Nullable($$createType50);
+const $$createType52 = $Create.Array($$createType47);
+const $$createType53 = SyncEvent.createFrom;
+const $$createType54 = $Create.Array($$createType53);
+const $$createType55 = NetworkInterface.createFrom;
+const $$createType56 = $Create.Array($$createType55);
+const $$createType57 = DiskMount.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = TerminalGlobalStyleInput.createFrom;
+const $$createType60 = ThemeProfileInput.createFrom;
+const $$createType61 = $Create.Array($$createType60);
+const $$createType62 = ThemeAssignmentsInput.createFrom;
+const $$createType63 = ThemeImportResult.createFrom;
+const $$createType64 = $Create.Array($$createType63);
+const $$createType65 = ThemeDefinition.createFrom;
+const $$createType66 = $Create.Nullable($$createType65);

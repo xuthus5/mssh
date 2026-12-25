@@ -5,10 +5,8 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,38 +48,46 @@ func (client *mcpClient) tool(name string, arguments map[string]any) map[string]
 	return client.call("tools/call", map[string]any{"name": name, "arguments": arguments})
 }
 
+func (client *mcpClient) structured(name string, arguments map[string]any) any {
+	client.t.Helper()
+	response := client.tool(name, arguments)
+	result, ok := response["result"].(map[string]any)
+	require.True(client.t, ok, "missing tool result: %v", response)
+	return result["structuredContent"]
+}
+
 func TestExternalMCPEndpointOperatesRemoteSession(t *testing.T) {
 	fixture := startSSHD(t)
 	appInstance, session := newFixtureSession(t, fixture)
-
-	status, err := appInstance.AI.StartAgentMCPServer(model.AIMCPServerInput{SessionID: session.ID})
+	_, err := appInstance.MCP.UpdateSettings(model.MCPServerInput{
+		Port: model.DefaultMCPServerPort, ExecutionMode: model.MCPExecutionYolo,
+		CommandTimeoutSeconds: 30, MaxOutputBytes: 64 * 1024,
+	})
+	require.NoError(t, err)
+	status, err := appInstance.MCP.Start()
 	require.NoError(t, err)
 	require.True(t, status.Running)
 	require.NotEmpty(t, status.URL)
 	require.NotEmpty(t, status.Token)
-	t.Cleanup(func() { require.NoError(t, appInstance.AI.StopAgentMCPServer()) })
+	t.Cleanup(func() { require.NoError(t, appInstance.MCP.Stop()) })
 
 	client := &mcpClient{t: t, url: status.URL, token: status.Token}
-	assert.Contains(t, fmt.Sprint(client.call("initialize", nil)), "mssh-agent")
-	assert.Contains(t, fmt.Sprint(client.call("tools/list", nil)), "ssh.exec")
+	initialize := client.call("initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "mssh-e2e", "version": "1"}})
+	assert.NotNil(t, initialize["result"])
+	tools := client.call("tools/list", nil)
+	toolsJSON, err := json.Marshal(tools["result"])
+	require.NoError(t, err)
+	assert.Contains(t, string(toolsJSON), "mssh_list_sessions")
+	assert.Contains(t, string(toolsJSON), "mssh_exec")
 
-	exec := client.tool("ssh.exec", map[string]any{"command": "printf __MCP_E2E_OK__"})
-	assert.Contains(t, fmt.Sprint(exec), "__MCP_E2E_OK__")
-	assert.Contains(t, fmt.Sprint(client.tool("ssh.read_file", map[string]any{"path": "/etc/hostname"})), "content")
-
-	finish := client.tool("task.finish", map[string]any{"result": "e2e done"})
-	assert.Contains(t, fmt.Sprint(finish), "e2e done")
-
-	require.Eventually(t, func() bool {
-		tasks, listErr := appInstance.AI.ListAgentTasks(session.ID, 10)
-		if listErr != nil {
-			return false
-		}
-		for _, task := range tasks {
-			if task.Engine == model.AIAgentEngineExternal && task.Status == model.AIAgentTaskCompleted {
-				return true
-			}
-		}
-		return false
-	}, 5*time.Second, 50*time.Millisecond)
+	sessions := client.structured("mssh_list_sessions", map[string]any{"query": session.Name})
+	sessionsJSON, err := json.Marshal(sessions)
+	require.NoError(t, err)
+	assert.Contains(t, string(sessionsJSON), session.Name)
+	exec := client.structured("mssh_exec", map[string]any{"session_id": session.ID, "command": "printf __MCP_E2E_OK__"})
+	execJSON, err := json.Marshal(exec)
+	require.NoError(t, err)
+	assert.Contains(t, string(execJSON), "__MCP_E2E_OK__")
+	macros := client.structured("mssh_list_macros", map[string]any{})
+	assert.NotNil(t, macros)
 }

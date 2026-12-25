@@ -8,6 +8,7 @@ import { ShortcutSettingsPanel } from '@/components/settings/ShortcutSettingsPan
 import { SecurityPanel } from '@/components/settings/SecurityPanel'
 import { SFTPSettingsPanel } from '@/components/settings/SFTPSettingsPanel'
 import { AISettingsPanel } from '@/components/settings/AISettingsPanel'
+import { MCPServerCard } from '@/components/settings/MCPServerCard'
 import type { AISettingsController } from '@/hooks/useAISettings'
 import type { SFTPSettings } from '@/hooks/useSFTPSettings'
 import type { GeneralSettings, GeneralSettingsSaveOptions } from '@/hooks/useSettings'
@@ -58,7 +59,7 @@ export interface SettingsViewProps {
 
 const tabPanelClassName = 'min-h-0 min-w-0 overflow-y-auto overscroll-contain'
 
-const settingsTabValues = ['general', 'terminal', 'ai', 'sync', 'security', 'sftp', 'shortcuts', 'about'] as const
+const settingsTabValues = ['general', 'terminal', 'ai', 'mcp', 'sync', 'security', 'sftp', 'shortcuts', 'about'] as const
 
 type SettingsTab = typeof settingsTabValues[number]
 
@@ -120,6 +121,9 @@ function SecondarySettingsTabPanels(props: SettingsTabPanelsProps) {
       <SettingsTabContent value="ai" visitedTabs={props.visitedTabs}>
         {props.ai && <AISettingsPanel controller={props.ai} />}
       </SettingsTabContent>
+      <SettingsTabContent value="mcp" visitedTabs={props.visitedTabs}>
+        <MCPServerCard />
+      </SettingsTabContent>
       <SettingsTabContent value="sync" visitedTabs={props.visitedTabs}>
         <SyncPanel
           controller={props.cloudSync}
@@ -170,6 +174,7 @@ export function SettingsView(props: SettingsViewProps) {
         <TabsTrigger value="general">{t('通用')}</TabsTrigger>
         <TabsTrigger value="terminal">{t('终端')}</TabsTrigger>
         <TabsTrigger value="ai">AI</TabsTrigger>
+        <TabsTrigger value="mcp">{t('MCP 服务器')}</TabsTrigger>
         <TabsTrigger value="sync">{t('同步')}</TabsTrigger>
         <TabsTrigger value="security">{t('安全')}</TabsTrigger>
         <TabsTrigger value="sftp">SFTP</TabsTrigger>

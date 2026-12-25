@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/xuthus5/mssh/internal/model"
 	"github.com/xuthus5/mssh/internal/store"
+	"github.com/xuthus5/mssh/pkg/event"
 )
 
 const aiAgentSystemPrompt = `你是 MSSH 的远程运维 Agent。你只能通过提供的 MSSH SSH 工具操作任务绑定的 POSIX 主机。每次只输出一个严格 JSON 对象，不要使用 Markdown：
@@ -222,14 +224,24 @@ func (s *AIService) awaitAIAgentApproval(ctx context.Context, taskID, stepID int
 	}
 	s.emitAIAgentStep(taskID, stepID)
 	s.emitAIAgentTask(taskID)
+	approvalRequest := s.buildAIExecutionApprovalRequest(taskID, stepID)
+	s.emitExecutionApproval(event.ExecutionApprovalRequested, approvalRequest)
+	wait := defaultExecutionApprovalWait
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
 	select {
 	case approved := <-decision:
+		s.emitExecutionApproval(event.ExecutionApprovalResolved, model.ExecutionApprovalResolution{ID: approvalRequest.ID, Approved: approved, CreatedAt: time.Now().UTC()})
 		if err := store.UpdateAIAgentTaskStatus(s.db, taskID, model.AIAgentTaskRunning, "", ""); err != nil {
 			return false, err
 		}
 		s.emitAIAgentTask(taskID)
 		return approved, nil
+	case <-timer.C:
+		s.emitExecutionApproval(event.ExecutionApprovalResolved, model.ExecutionApprovalResolution{ID: approvalRequest.ID, Approved: false, Reason: "approval timed out", CreatedAt: time.Now().UTC()})
+		return false, context.DeadlineExceeded
 	case <-ctx.Done():
+		s.emitExecutionApproval(event.ExecutionApprovalResolved, model.ExecutionApprovalResolution{ID: approvalRequest.ID, Approved: false, Reason: ctx.Err().Error(), CreatedAt: time.Now().UTC()})
 		return false, ctx.Err()
 	}
 }

@@ -161,6 +161,7 @@ func newWailsApplication(appInstance *app.App, logger *slog.Logger) (*applicatio
 			application.NewService(appInstance.Audit),
 			application.NewService(appInstance.AssetCatalog),
 			application.NewService(appInstance.AI),
+			application.NewService(appInstance.MCP),
 			application.NewService(appInstance.Security),
 			application.NewService(appInstance.Serial),
 		},

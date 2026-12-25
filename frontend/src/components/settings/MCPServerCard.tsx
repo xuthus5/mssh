@@ -1,189 +1,146 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Copy, Plug, PlugZap, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { Copy, Eye, EyeOff, Plug, PlugZap, RefreshCw, Save, ShieldAlert } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { LabeledSelect } from '@/components/ui/labeled-select'
-import { toast } from '@/components/ui/toast'
-import { getClipboard } from '@/lib/clipboard'
-import { AIService, SessionService } from '@/lib/wails'
+import { Switch } from '@/components/ui/switch'
+import { SettingsCard, SettingsHint, SettingsSectionHeader } from '@/components/settings/settings-ui'
+import { buildMCPClientConfig, useMCPServerActions, useMCPServerController, type MCPServerDraft } from '@/components/settings/mcpServerRuntime'
 import { t } from '@/i18n'
-import { AIMCPServerInput, type AIMCPServerStatus, type Session } from '../../../bindings/github.com/xuthus5/mssh/internal/model/models'
+import { MCPExecutionMode, type MCPServerStatus } from '../../../bindings/github.com/xuthus5/mssh/internal/model/models'
 
-interface MCPServerController {
-  status: AIMCPServerStatus | null
-  sessions: Session[]
-  sessionID: number
-  port: string
-  pending: string | null
-  error: string
-  setupCommand: string
-  selectSession: (value: string) => void
-  changePort: (value: string) => void
-  start: () => void
-  stop: () => void
-  regenerate: () => void
-  copyToken: () => void
-  copySetupCommand: () => void
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function useMCPServerState() {
-  const [status, setStatus] = useState<AIMCPServerStatus | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [sessionID, setSessionID] = useState(0)
-  const [port, setPort] = useState('')
-  const [error, setError] = useState('')
-  const applyStatus = useCallback((next: AIMCPServerStatus) => {
-    setStatus(next)
-    setSessionID(next.session_id)
-    setPort(next.port > 0 ? String(next.port) : '')
-  }, [])
-  useEffect(() => {
-    let active = true
-    void (async () => {
-      try {
-        const [nextStatus, nextSessions] = await Promise.all([AIService.GetAgentMCPServerStatus(), SessionService.ListSessions(null)])
-        if (!active) return
-        applyStatus(nextStatus)
-        setSessions(nextSessions ?? [])
-      } catch (loadError) {
-        if (active) setError(errorMessage(loadError))
-      }
-    })()
-    return () => { active = false }
-  }, [applyStatus])
-  return { status, sessions, sessionID, setSessionID, port, setPort, error, setError, applyStatus }
-}
-
-function useMCPCopyActions(run: (name: string, action: () => Promise<void>) => Promise<void>, status: AIMCPServerStatus | null, setupCommand: string) {
-  const copyToken = useCallback(() => {
-    void run('copy', async () => {
-      if (!status?.token) return
-      await getClipboard().writeText(status.token)
-      toast(t('已复制 MCP Token'), 'success')
-    })
-  }, [run, status])
-  const copySetupCommand = useCallback(() => {
-    void run('setup', async () => {
-      if (!setupCommand) return
-      await getClipboard().writeText(setupCommand)
-      toast(t('已复制接入命令'), 'success')
-    })
-  }, [run, setupCommand])
-  return { copyToken, copySetupCommand }
-}
-
-function useMCPServerController(): MCPServerController {
-  const state = useMCPServerState()
-  const { applyStatus, setError } = state
-  const [pending, setPending] = useState<string | null>(null)
-  const run = useCallback(async (name: string, action: () => Promise<void>) => {
-    setPending(name)
-    setError('')
-    try {
-      await action()
-    } catch (actionError) {
-      setError(errorMessage(actionError))
-    } finally {
-      setPending(null)
-    }
-  }, [setError])
-  const start = useCallback(() => {
-    void run('start', async () => {
-      const parsedPort = state.port.trim() === '' ? 0 : Number(state.port)
-      if (!Number.isInteger(parsedPort) || parsedPort < 0 || parsedPort > 65535) throw new Error(t('端口需在 0 到 65535 之间'))
-      applyStatus(await AIService.StartAgentMCPServer(new AIMCPServerInput({ session_id: state.sessionID, port: parsedPort })))
-    })
-  }, [applyStatus, run, state.port, state.sessionID])
-  const stop = useCallback(() => {
-    void run('stop', async () => {
-      await AIService.StopAgentMCPServer()
-      applyStatus(await AIService.GetAgentMCPServerStatus())
-    })
-  }, [applyStatus, run])
-  const regenerate = useCallback(() => {
-    void run('regenerate', async () => { applyStatus(await AIService.RegenerateAgentMCPToken()) })
-  }, [applyStatus, run])
-  const setupCommand = state.status?.token && state.status.url
-    ? `cmdc mcp add --transport http --scope user --header "Authorization: Bearer ${state.status.token}" mssh ${state.status.url}`
-    : ''
-  const { copyToken, copySetupCommand } = useMCPCopyActions(run, state.status, setupCommand)
-  return {
-    status: state.status, sessions: state.sessions, sessionID: state.sessionID, port: state.port,
-    pending, error: state.error, setupCommand, selectSession: (value) => state.setSessionID(Number(value)),
-    changePort: (value) => state.setPort(value), start, stop, regenerate, copyToken, copySetupCommand,
-  }
-}
+const executionModeOptions = [
+  { value: MCPExecutionMode.MCPExecutionReadOnly, label: '只读' },
+  { value: MCPExecutionMode.MCPExecutionReadWrite, label: '可读写（高风险需审批）' },
+  { value: MCPExecutionMode.MCPExecutionReadWriteAuto, label: '可读写（写入自动执行）' },
+  { value: MCPExecutionMode.MCPExecutionYolo, label: 'YOLO（全部放行）' },
+]
 
 export function MCPServerCard() {
   const controller = useMCPServerController()
-  return (
-    <Card className="shadow-sm">
-      <CardHeader className="flex-row items-center justify-between">
-        <div>
-          <CardTitle className="text-sm">{t('MCP 服务')}</CardTitle>
-          <p className="mt-1 text-xs text-muted-foreground">{t('开启后外部 CLI 可通过本机地址与 Token 接入 MSSH MCP。')}</p>
-        </div>
-        <Button size="sm" variant="outline" disabled={controller.pending !== null} onClick={controller.regenerate}>
-          <RefreshCw data-icon="inline-start" className={controller.pending === 'regenerate' ? 'animate-spin' : ''} />
-          {t('重新生成 Token')}
-        </Button>
-      </CardHeader>
-      <CardContent className="grid gap-3">
-        <MCPBindingRow controller={controller} />
-        <MCPEndpointRow controller={controller} />
-        {controller.error ? <p className="text-xs text-destructive" role="alert">{controller.error}</p> : null}
-      </CardContent>
-    </Card>
-  )
+  const actions = useMCPServerActions(controller)
+  const running = controller.status?.running === true
+  return <div className="grid gap-5">
+    <section>
+      <SettingsSectionHeader title={t('MCP 服务器')} description={t('为外部 AI Agent 提供统一的会话发现、宏执行与 SSH 命令执行能力。服务仅监听本机回环地址。')} />
+      <ServerOverview controller={controller} actions={actions} running={running} />
+    </section>
+    <ServerSettings controller={controller} actions={actions} />
+    <ConnectionDetails controller={controller} actions={actions} running={running} />
+  </div>
 }
 
-function MCPBindingRow({ controller }: { controller: MCPServerController }) {
-  return <div className="grid gap-2 md:grid-cols-2">
-    <div className="grid gap-1.5">
-      <span className="text-xs text-muted-foreground">{t('绑定会话')}</span>
-      <LabeledSelect value={String(controller.sessionID)} onValueChange={controller.selectSession} ariaLabel={t('绑定会话')} options={controller.sessions.map((session) => ({ value: String(session.id), label: session.name }))} />
+function ServerOverview({ controller, actions, running }: {
+  controller: ReturnType<typeof useMCPServerController>
+  actions: ReturnType<typeof useMCPServerActions>
+  running: boolean
+}) {
+  const status = controller.status
+  const endpoint = status?.url || t('MCP 服务器未启动')
+  return <SettingsCard>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        {running ? <PlugZap className="size-5 shrink-0 text-emerald-600" /> : <Plug className="size-5 shrink-0 text-muted-foreground" />}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2"><Badge variant={running ? 'secondary' : 'outline'}>{running ? t('运行中') : t('已停止')}</Badge><span className="truncate text-sm font-medium">{endpoint}</span></div>
+          <p className="mt-1 text-xs text-muted-foreground">{running ? t('当前端口：${}', status?.port ?? 0) : t('默认端口 8765，可在停止状态修改。')}</p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={controller.pending !== null || controller.loading} onClick={actions.save}><Save data-icon="inline-start" />{t('保存配置')}</Button>
+        <Button size="sm" variant={running ? 'destructive' : 'default'} disabled={controller.pending !== null || controller.loading} onClick={running ? actions.stop : actions.start}>{running ? t('停止') : t('启动')}</Button>
+      </div>
     </div>
-    <div className="grid gap-1.5">
-      <span className="text-xs text-muted-foreground">{t('监听端口（0 为随机端口）')}</span>
-      <Input value={controller.port} onChange={(event) => controller.changePort(event.target.value)} inputMode="numeric" placeholder="0" aria-label={t('监听端口')} disabled={controller.status?.running === true} />
+    {controller.error ? <p role="alert" className="mt-3 text-xs text-destructive">{controller.error}</p> : null}
+    {status?.error ? <p role="alert" className="mt-3 text-xs text-destructive">{status.error}</p> : null}
+  </SettingsCard>
+}
+
+function ServerSettings({ controller, actions }: {
+  controller: ReturnType<typeof useMCPServerController>
+  actions: ReturnType<typeof useMCPServerActions>
+}) {
+  const running = controller.status?.running === true
+  const draft = controller.draft
+  const update = controller.updateDraft
+  return <section>
+    <SettingsSectionHeader title={t('服务配置')} description={t('执行模式决定哪些命令自动放行，哪些需要审批；YOLO 模式会跳过全部审批。')} />
+    <SettingsCard divided>
+      <div className="grid gap-3 px-4 py-3 md:grid-cols-2">
+        <Field label={t('监听端口')} hint={running ? t('服务运行中不能修改端口') : t('默认端口 8765')}>
+          <Input aria-label={t('监听端口')} type="number" min={1} max={65535} value={draft.port} disabled={running || controller.pending !== null} onChange={(event) => update({ port: event.target.value })} />
+        </Field>
+        <Field label={t('执行模式')} hint={t('控制命令执行时的审批策略')}>
+          <LabeledSelect ariaLabel={t('执行模式')} value={draft.executionMode} options={executionModeOptions.map((item) => ({ ...item, label: t(item.label) }))} onValueChange={(value) => update({ executionMode: value as MCPExecutionMode })} disabled={controller.pending !== null} />
+        </Field>
+        <Field label={t('命令超时（秒）')} hint={t('单次执行最长等待时间，范围 1-300 秒')}>
+          <Input aria-label={t('命令超时（秒）')} type="number" min={1} max={300} value={draft.commandTimeoutSeconds} onChange={(event) => update({ commandTimeoutSeconds: event.target.value })} />
+        </Field>
+        <Field label={t('最大输出（字节）')} hint={t('超出部分会被截断，范围 1024-4194304 字节')}>
+          <Input aria-label={t('最大输出（字节）')} type="number" min={1024} max={4194304} value={draft.maxOutputBytes} onChange={(event) => update({ maxOutputBytes: event.target.value })} />
+        </Field>
+      </div>
+      <div className="flex items-center justify-between gap-4 px-4 py-3">
+        <div><div className="text-sm font-medium">{t('随应用自动启动')}</div><p className="mt-1 text-xs text-muted-foreground">{t('应用启动后自动开启 MCP 服务。')}</p></div>
+        <Switch aria-label={t('随应用自动启动')} checked={draft.autoStart} disabled={controller.pending !== null} onCheckedChange={(checked) => update({ autoStart: checked })} />
+      </div>
+      {draft.executionMode === MCPExecutionMode.MCPExecutionYolo ? <YoloWarning /> : null}
+      <div className="flex justify-end px-4 py-3"><Button size="sm" variant="outline" disabled={controller.pending !== null} onClick={actions.save}><Save data-icon="inline-start" />{t('保存配置')}</Button></div>
+    </SettingsCard>
+  </section>
+}
+
+function Field({ label, hint, children }: { label: string; hint: string; children: React.ReactNode }) {
+  return <div className="grid gap-1.5"><span className="text-xs font-medium text-muted-foreground">{label}</span>{children}<span className="text-[11px] text-muted-foreground">{hint}</span></div>
+}
+
+function YoloWarning() {
+  return <div className="mx-4 my-3 flex gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"><ShieldAlert className="mt-0.5 size-4 shrink-0" /><div><div className="font-medium">{t('YOLO 模式已选择')}</div><p className="mt-0.5 leading-relaxed">{t('保存或启动前会再次确认。启用后所有 MCP 命令将不再经过审批，请仅连接可信的 AI Agent。')}</p></div></div>
+}
+
+function ConnectionDetails({ controller, actions, running }: {
+  controller: ReturnType<typeof useMCPServerController>
+  actions: ReturnType<typeof useMCPServerActions>
+  running: boolean
+}) {
+  const [showToken, setShowToken] = useState(false)
+  const token = controller.status?.token ?? ''
+  const config = buildMCPClientConfig(controller.status, controller.draft, showToken)
+  const actualConfig = buildMCPClientConfig(controller.status, controller.draft, true)
+  return <section>
+    <SettingsSectionHeader title={t('连接与鉴权')} description={t('外部客户端使用 HTTP MCP 地址和 Bearer Token 连接。Token 默认隐藏，不会写入普通配置文件。')} />
+    <SettingsCard>
+      <div className="grid gap-3">
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t('服务地址')}</span>
+          <code className="rounded-lg border border-border bg-muted/40 px-3 py-2 font-mono text-xs">{controller.status?.url || `http://127.0.0.1:${controller.draft.port || 8765}/mcp`}</code>
+        </div>
+        <TokenRow token={token} showToken={showToken} onToggle={() => setShowToken((current) => !current)} copy={() => actions.copy('copy-token', () => token, t('已复制 MCP Token'))} regenerate={actions.regenerate} disabled={controller.pending !== null} running={running} />
+        <ClientConfig value={config} copy={() => actions.copy('copy-config', () => actualConfig, t('已复制客户端配置'))} disabled={controller.pending !== null} />
+      </div>
+    </SettingsCard>
+    <SettingsHint>{t('MCP 服务不绑定单个会话；每次工具调用通过 session_id 指定目标会话。')}</SettingsHint>
+  </section>
+}
+
+function TokenRow({ token, showToken, onToggle, copy, regenerate, disabled, running }: {
+  token: string; showToken: boolean; onToggle: () => void; copy: () => void; regenerate: () => void; disabled: boolean; running: boolean
+}) {
+  return <div className="grid gap-1.5">
+    <span className="text-xs font-medium text-muted-foreground">{t('访问 Token')}</span>
+    <div className="flex flex-wrap gap-2">
+      <Input aria-label={t('访问 Token')} type={showToken ? 'text' : 'password'} value={token} readOnly className="min-w-48 flex-1 font-mono" placeholder={running ? '' : t('启动服务后生成')} />
+      <Button size="sm" variant="outline" disabled={!token} onClick={onToggle}>{showToken ? <EyeOff data-icon="inline-start" /> : <Eye data-icon="inline-start" />}{showToken ? t('隐藏 Token') : t('显示 Token')}</Button>
+      <Button size="sm" variant="outline" disabled={disabled || !token} onClick={copy}><Copy data-icon="inline-start" />{t('复制 Token')}</Button>
+      <Button size="sm" variant="outline" disabled={disabled} onClick={regenerate}><RefreshCw data-icon="inline-start" />{t('轮换 Token')}</Button>
     </div>
   </div>
 }
 
-function MCPEndpointRow({ controller }: { controller: MCPServerController }) {
-  const running = controller.status?.running === true
-  const canStart = running || controller.sessionID > 0
-  return <div className="rounded-lg border border-border p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-        {running ? <PlugZap className="size-4 shrink-0 text-emerald-600" /> : <Plug className="size-4 shrink-0 text-muted-foreground" />}
-        <span className="truncate">{running ? controller.status?.url : t('MCP 服务未启动')}</span>
-      </span>
-      <span className="flex gap-2">
-        <Button size="sm" disabled={controller.pending !== null || !running} onClick={controller.copyToken}>
-          <Copy data-icon="inline-start" />
-          {t('复制 Token')}
-        </Button>
-        <Button size="sm" variant={running ? 'destructive' : 'default'} disabled={controller.pending !== null || !canStart} onClick={running ? controller.stop : controller.start}>
-          {running ? t('停止') : t('启动')}
-        </Button>
-      </span>
-    </div>
-    {controller.status?.token ? <div className="mt-2 grid gap-1">
-      <code className="truncate font-mono text-xs text-foreground" title={`Authorization: Bearer ${controller.status.token}`}>Authorization: Bearer {controller.status.token}</code>
-      <p className="text-xs text-muted-foreground">{t('在外部 CLI 的 MCP 配置中，将上方地址填为 url，并在请求头加入上面的 Authorization。')}</p>
-      {controller.setupCommand ? <>
-        <span className="mt-1 text-xs text-muted-foreground">{t('接入命令（以 Command Code 为例）')}</span>
-        <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={controller.setupCommand}>{controller.setupCommand}</code>
-          <Button size="sm" variant="outline" disabled={controller.pending !== null} onClick={controller.copySetupCommand}>{t('复制接入命令')}</Button>
-        </div>
-      </> : null}
-    </div> : null}
+function ClientConfig({ value, copy, disabled }: { value: string; copy: () => void; disabled: boolean }) {
+  return <div className="grid gap-1.5">
+    <div className="flex items-center justify-between gap-2"><span className="text-xs font-medium text-muted-foreground">{t('客户端配置示例')}</span><Button size="sm" variant="outline" disabled={disabled} onClick={copy}><Copy data-icon="inline-start" />{t('复制配置')}</Button></div>
+    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">{value}</pre>
   </div>
 }

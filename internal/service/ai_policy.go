@@ -181,9 +181,6 @@ func validateAIInteractionSettings(settings model.AIInteractionSettings) error {
 	if err := validateAIAgentSettings(settings.Agent); err != nil {
 		return err
 	}
-	if err := validateAIMCPServerSettings(settings.MCP); err != nil {
-		return err
-	}
 	if settings.PanelWidth < 300 || settings.PanelWidth > 720 {
 		return fmt.Errorf("AI panel width must be between 300 and 720")
 	}
@@ -195,16 +192,6 @@ func validateAIInteractionSettings(settings model.AIInteractionSettings) error {
 	}
 	if settings.MaxConversations < 1 || settings.MaxConversations > 1000 {
 		return fmt.Errorf("AI max conversations must be between 1 and 1000")
-	}
-	return nil
-}
-
-func validateAIMCPServerSettings(settings model.AIMCPServerSettings) error {
-	if settings.SessionID < 0 {
-		return fmt.Errorf("invalid MCP server session id")
-	}
-	if settings.Port < 0 || settings.Port > 65535 {
-		return fmt.Errorf("MCP server port must be between 0 and 65535")
 	}
 	return nil
 }

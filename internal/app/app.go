@@ -34,6 +34,7 @@ type App struct {
 	Audit          *service.AuditService
 	AssetCatalog   *service.AssetCatalogService
 	AI             *service.AIService
+	MCP            *service.MCPService
 	Security       *service.SecurityService
 	Serial         *service.SerialService
 	logger         *slog.Logger
@@ -137,8 +138,18 @@ func startApp(opts Options, logger *slog.Logger, dependencies appDependencies) (
 		appInstance.Sync.StartScheduler()
 	}
 	applyStartupSettings(appInstance, logger)
+	startMCPRuntime(appInstance, logger)
 	cleanup = false
 	return appInstance, nil
+}
+
+func startMCPRuntime(appInstance *App, logger *slog.Logger) {
+	if appInstance == nil || appInstance.MCP == nil {
+		return
+	}
+	if err := appInstance.MCP.Initialize(); err != nil {
+		logger.Warn("initialize MCP server failed", "error", err)
+	}
 }
 
 func applyStartupSettings(appInstance *App, logger *slog.Logger) {
@@ -260,31 +271,4 @@ func newSyncService(input serviceInitialization, runtime *service.CryptoRuntime,
 		service.WithSyncLifecycle(syncLifecycleAdapter{file: fileSvc, terminal: terminalSvc, tunnel: tunnelSvc, session: sessionSvc}),
 		service.WithSyncProxy(input.opts.ProxyManager),
 		service.WithSyncRuntimeSettings(settingSvc))
-}
-
-func assembleApp(input serviceInitialization, runtime *service.CryptoRuntime, securitySvc *service.SecurityService, sessionSvc *service.SessionService, terminalSvc *service.TerminalService, fileSvc *service.FileService, serialSvc *service.SerialService, tunnelSvc *service.TunnelService, logSvc *service.LogService, themeSvc *service.ThemeService, syncSvc *service.SyncService, settingSvc *service.SettingService) *App {
-	return &App{
-		DB:             input.db,
-		Keychain:       input.keychain,
-		Session:        sessionSvc,
-		Terminal:       terminalSvc,
-		File:           fileSvc,
-		Tunnel:         tunnelSvc,
-		Key:            service.NewKeyService(input.db, runtime, input.logger),
-		Macro:          service.NewMacroService(input.db, terminalSvc, input.logger),
-		CommandHistory: service.NewCommandHistoryService(input.db, input.logger),
-		Theme:          themeSvc,
-		Log:            logSvc,
-		Sync:           syncSvc,
-		Setting:        settingSvc,
-		About:          service.NewAboutService(input.opts.ProxyManager, service.WithAboutLogger(input.logger), service.WithAboutAutoUpdateSource(settingSvc)),
-		Font:           service.NewFontService(input.logger),
-		Audit:          service.NewAuditService(input.db, input.logger),
-		AssetCatalog:   service.NewAssetCatalogService(input.db, input.logger),
-		AI:             service.NewAIService(input.db, terminalSvc, input.keychain, input.logger, service.WithAIProxy(input.opts.ProxyManager), service.WithAIModelsDevDataDir(input.opts.DataDir), service.WithAIAgentRuntime(sessionSvc, input.eventBus)),
-		Security:       securitySvc,
-		Serial:         serialSvc,
-		logger:         input.logger,
-		proxyManager:   input.opts.ProxyManager,
-	}
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, CheckCircle2, CircleStop, Clock3, FileText, Play, RotateCcw, ShieldAlert, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { t } from '@/i18n'
 import { useAIAgentTasks } from '@/hooks/useAIAgentTasks'
 import { AIAgentCLI, AIAgentEngine, AIAgentTaskStatus, type AIAgentTask, type AICustomCLI } from '../../../bindings/github.com/xuthus5/mssh/internal/model/models'
 
-export function AIAgentSessionPanel({ sessionID, sessionName, compact = false }: { sessionID: number; sessionName: string; compact?: boolean }) {
+export function AIAgentSessionPanel({ sessionID, sessionName, compact = false, approvalInbox }: { sessionID: number; sessionName: string; compact?: boolean; approvalInbox?: ReactNode }) {
   const controller = useAIAgentTasks(sessionID)
   const [prompt, setPrompt] = useState('')
   const [engine, setEngine] = useState('default')
@@ -31,14 +31,15 @@ export function AIAgentSessionPanel({ sessionID, sessionName, compact = false }:
       <Button disabled={!canRun} onClick={() => { void submit() }}><Play data-icon="inline-start" />{controller.pending === 'start' ? t('正在启动…') : t('运行 Agent')}</Button>
       {controller.error ? <p role="alert" className="text-xs text-destructive">{controller.error}</p> : null}
     </div>
-    <AIAgentTaskWorkspace controller={controller} />
+    <AIAgentTaskWorkspace controller={controller} approvalInbox={approvalInbox} />
   </div>
 }
 
-export function AIAgentTaskWorkspace({ controller }: { controller: ReturnType<typeof useAIAgentTasks> }) {
-  if (controller.loading && controller.tasks.length === 0) return <p className="p-4 text-xs text-muted-foreground">{t('正在加载 Agent 任务…')}</p>
-  if (controller.tasks.length === 0) return <p className="p-4 text-xs text-muted-foreground">{t('暂无 Agent 任务')}</p>
+export function AIAgentTaskWorkspace({ controller, approvalInbox }: { controller: ReturnType<typeof useAIAgentTasks>; approvalInbox?: ReactNode }) {
+  if (controller.loading && controller.tasks.length === 0) return <div>{approvalInbox}<p className="p-4 text-xs text-muted-foreground">{t('正在加载 Agent 任务…')}</p></div>
+  if (controller.tasks.length === 0) return <div>{approvalInbox}<p className="p-4 text-xs text-muted-foreground">{t('暂无 Agent 任务')}</p></div>
   return <div className="flex min-h-0 flex-1 flex-col">
+    {approvalInbox}
     <PendingApprovals controller={controller} />
     <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(180px,0.36fr)_minmax(0,1fr)]">
       <div className="min-h-0 overflow-y-auto border-r border-border p-2">{controller.tasks.map((task) => <TaskListItem key={task.id} task={task} selected={task.id === controller.selectedID} onClick={() => controller.setSelectedID(task.id)} />)}</div>

@@ -51,17 +51,16 @@ type AIProviderProfileInput struct {
 }
 
 type AIInteractionSettings struct {
-	PanelWidth             int                 `json:"panel_width"`
-	ContextLines           int                 `json:"context_lines"`
-	IncludeSessionMetadata bool                `json:"include_session_metadata"`
-	IncludeSystemSummary   bool                `json:"include_system_summary"`
-	StreamResponses        bool                `json:"stream_responses"`
-	AutoScroll             bool                `json:"auto_scroll"`
-	RenderMarkdown         bool                `json:"render_markdown"`
-	HistoryRetentionDays   int                 `json:"history_retention_days"`
-	MaxConversations       int                 `json:"max_conversations"`
-	Agent                  AIAgentSettings     `json:"agent"`
-	MCP                    AIMCPServerSettings `json:"mcp"`
+	PanelWidth             int             `json:"panel_width"`
+	ContextLines           int             `json:"context_lines"`
+	IncludeSessionMetadata bool            `json:"include_session_metadata"`
+	IncludeSystemSummary   bool            `json:"include_system_summary"`
+	StreamResponses        bool            `json:"stream_responses"`
+	AutoScroll             bool            `json:"auto_scroll"`
+	RenderMarkdown         bool            `json:"render_markdown"`
+	HistoryRetentionDays   int             `json:"history_retention_days"`
+	MaxConversations       int             `json:"max_conversations"`
+	Agent                  AIAgentSettings `json:"agent"`
 }
 
 type AIAgentEngine string

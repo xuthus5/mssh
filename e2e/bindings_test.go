@@ -32,6 +32,7 @@ func TestBindingGeneration(t *testing.T) {
 		"themeservice.ts":    14,
 		"logservice.ts":      7,
 		"syncservice.ts":     4, // Export, Import, SyncFromCloud, SyncToCloud
+		"mcpservice.ts":      8, // GetServerConfig, GetStatus, ListPendingApprovals, RegenerateToken, ResolveApproval, Start, Stop, UpdateSettings
 	}
 
 	foundServices := make(map[string]bool)
@@ -123,7 +124,7 @@ func TestBindingBarrelExports(t *testing.T) {
 	expectedExports := []string{
 		"SessionService", "TerminalService", "FileService", "KeyService",
 		"SettingService", "TunnelService", "MacroService", "ThemeService",
-		"LogService", "SyncService",
+		"LogService", "SyncService", "AIService", "MCPService",
 	}
 
 	for _, svc := range expectedExports {
@@ -147,6 +148,7 @@ func TestRpcContract_FNVHash(t *testing.T) {
 		"ThemeService":    {"CreateCustomProfile", "DeleteDefinition", "DeleteProfile", "GetAssignments", "GetGlobalStyle", "GetProfile", "ImportFiles", "InitializeDefaults", "ListDefinitions", "ListProfiles", "ResetBuiltinStyles", "SaveAssignments", "SaveConfiguration", "UpdateProfile"},
 		"LogService":      {"Delete", "GetRecording", "HandleOutput", "List", "StartTerminalRecording", "StopTerminalRecording", "StopTerminalRecordingIfActive"},
 		"SyncService":     {"Export", "Import", "SyncFromCloud", "SyncToCloud"},
+		"MCPService":      {"GetServerConfig", "GetStatus", "ListPendingApprovals", "RegenerateToken", "ResolveApproval", "Start", "Stop", "UpdateSettings"},
 	}
 
 	pkg := "github.com/xuthus5/mssh/internal/service"

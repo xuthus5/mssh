@@ -40,9 +40,9 @@ type AIService struct {
 	modelsDevCachePath string
 	modelsDevCache     model.ModelsDevCatalog
 	agent              aiAgentRuntime
-	mcp                aiAgentMCPRuntime
 	sessions           *SessionService
 	eventBus           EventBus
+	mcpRunning         func() bool
 	dataDir            string
 }
 

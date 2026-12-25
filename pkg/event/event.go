@@ -1,20 +1,22 @@
 package event
 
 const (
-	TerminalOutput     = "terminal:output"
-	TerminalClosed     = "terminal:closed"
-	TransferProgress   = "file:progress"
-	TransferComplete   = "file:complete"
-	TransferError      = "file:error"
-	ConnectionState    = "session:state"
-	ConnectionError    = "session:error"
-	ConnectionAttempt  = "session:attempt"
-	ConnectionProgress = "session:progress"
-	TunnelState        = "tunnel:state"
-	HostKeyFingerprint = "session:fingerprint"
-	VaultLocked        = "security:vault-locked"
-	AIAgentTaskChanged = "ai:agent-task-changed"
-	AIAgentStepChanged = "ai:agent-step-changed"
+	TerminalOutput             = "terminal:output"
+	TerminalClosed             = "terminal:closed"
+	TransferProgress           = "file:progress"
+	TransferComplete           = "file:complete"
+	TransferError              = "file:error"
+	ConnectionState            = "session:state"
+	ConnectionError            = "session:error"
+	ConnectionAttempt          = "session:attempt"
+	ConnectionProgress         = "session:progress"
+	TunnelState                = "tunnel:state"
+	HostKeyFingerprint         = "session:fingerprint"
+	VaultLocked                = "security:vault-locked"
+	AIAgentTaskChanged         = "ai:agent-task-changed"
+	AIAgentStepChanged         = "ai:agent-step-changed"
+	ExecutionApprovalRequested = "execution:approval-requested"
+	ExecutionApprovalResolved  = "execution:approval-resolved"
 )
 
 type TerminalOutputPayload struct {
