@@ -24,6 +24,9 @@ func (s *SessionService) beginConnect(ctx context.Context, sessionID int64) (con
 		return nil, "", 0, nil, err
 	}
 	generation := s.sessionDeletionGenerationLocked(sessionID)
+	state := s.deletions[sessionID]
+	state.pending++
+	s.deletions[sessionID] = state
 	if s.attempts == nil {
 		s.attempts = make(map[string]*connectAttempt)
 	}
@@ -35,6 +38,9 @@ func (s *SessionService) beginConnect(ctx context.Context, sessionID int64) (con
 
 	finish := func() {
 		s.finishConnectAttempt(attemptID)
+		s.mu.Lock()
+		s.finishSessionConnectPendingLocked(sessionID)
+		s.mu.Unlock()
 		s.connectWG.Done()
 	}
 	return connectCtx, attemptID, generation, finish, nil

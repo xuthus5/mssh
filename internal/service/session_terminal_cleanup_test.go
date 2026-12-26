@@ -293,3 +293,25 @@ func newFailingSSHClient(closeErr error) *gossh.Client {
 	close(requests)
 	return gossh.NewClient(&failingSSHConn{closeErr: closeErr}, channels, requests)
 }
+
+func TestTerminalServiceSessionOpenStateIsReleased(t *testing.T) {
+	service := NewTerminalService(nil, newMockEventBus(), 32, testutil.NewTestLogger())
+	generation, err := service.beginSessionOpen(42)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(0), generation)
+	service.finishSessionOpen(42)
+	service.mu.RLock()
+	_, retained := service.sessionOpenGenerations[42]
+	service.mu.RUnlock()
+	assert.False(t, retained)
+}
+
+func TestSessionServiceDeletionStateIsReleased(t *testing.T) {
+	service := NewSessionService(nil, newMockEventBus(), 30, t.TempDir(), nil, testutil.NewTestLogger())
+	release := service.beginSessionDeletion([]int64{42})
+	release()
+	service.mu.RLock()
+	_, retained := service.deletions[42]
+	service.mu.RUnlock()
+	assert.False(t, retained)
+}

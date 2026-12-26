@@ -20,6 +20,9 @@ import (
 const (
 	mcpMaxConcurrentCommands = 8
 	mcpExitCodeUnavailable   = -1
+	mcpMaxCachedConnections  = 16
+	mcpConnectionIdleTTL     = 5 * time.Minute
+	mcpReaperInterval        = 30 * time.Second
 )
 
 type mcpConnectionOpener interface {
@@ -32,40 +35,56 @@ type mcpCommandExecutor interface {
 }
 
 type mcpSessionExecutor struct {
-	opener mcpConnectionOpener
-	logger *slog.Logger
-	mu     sync.Mutex
-	conns  map[int64]*mcpSessionConnection
-	slots  chan struct{}
-	closed bool
-}
-
-type mcpSessionConnection struct {
-	mu      sync.Mutex
-	client  *sshclient.ClientWrapper
-	cleanup func()
+	opener         mcpConnectionOpener
+	logger         *slog.Logger
+	mu             sync.Mutex
+	conns          map[int64]*mcpSessionConnection
+	slots          chan struct{}
+	maxConnections int
+	idleTTL        time.Duration
+	reaperInterval time.Duration
+	reaperStarted  bool
+	closed         bool
+	stop           chan struct{}
+	stopOnce       sync.Once
+	background     sync.WaitGroup
+	closeOnce      sync.Once
+	closeErr       error
 }
 
 func newMCPSessionExecutor(opener mcpConnectionOpener, logger *slog.Logger) *mcpSessionExecutor {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &mcpSessionExecutor{
+	executor := &mcpSessionExecutor{
 		opener: opener, logger: logger, conns: make(map[int64]*mcpSessionConnection),
-		slots: make(chan struct{}, mcpMaxConcurrentCommands),
+		slots: make(chan struct{}, mcpMaxConcurrentCommands), maxConnections: mcpMaxCachedConnections,
+		idleTTL: mcpConnectionIdleTTL, reaperInterval: mcpReaperInterval, stop: make(chan struct{}),
 	}
+	return executor
 }
 
 func (executor *mcpSessionExecutor) Execute(ctx context.Context, sessionID int64, command string, timeout time.Duration, maxBytes int) (model.MCPCommandResult, error) {
 	if sessionID <= 0 || strings.TrimSpace(command) == "" || timeout <= 0 || maxBytes <= 0 {
 		return model.MCPCommandResult{}, errors.New("invalid MCP command execution parameters")
 	}
+	executor.pruneIdleConnections(time.Now())
 	connection, err := executor.connection(sessionID)
 	if err != nil {
 		return model.MCPCommandResult{}, err
 	}
 	connection.mu.Lock()
-	defer connection.mu.Unlock()
+	result, resultErr := executor.executeConnection(ctx, sessionID, connection, command, timeout, maxBytes)
+	keep := mcpConnectionAlive(connection.client)
+	if !keep {
+		executor.closeConnectionLocked(connection)
+	}
+	connection.mu.Unlock()
+	executor.releaseConnection(sessionID, connection, keep)
+	return result, resultErr
+}
+
+func (executor *mcpSessionExecutor) executeConnection(ctx context.Context, sessionID int64, connection *mcpSessionConnection, command string, timeout time.Duration, maxBytes int) (model.MCPCommandResult, error) {
 	if executor.isClosed() {
 		return model.MCPCommandResult{}, errMCPServiceStopped
 	}
@@ -73,6 +92,9 @@ func (executor *mcpSessionExecutor) Execute(ctx context.Context, sessionID int64
 		return model.MCPCommandResult{}, err
 	}
 	defer executor.release()
+	if executor.isClosed() {
+		return model.MCPCommandResult{}, errMCPServiceStopped
+	}
 	if err := executor.ensureConnected(ctx, sessionID, connection, timeout); err != nil {
 		return model.MCPCommandResult{}, err
 	}
@@ -96,38 +118,6 @@ func (executor *mcpSessionExecutor) isClosed() bool {
 	executor.mu.Lock()
 	defer executor.mu.Unlock()
 	return executor.closed
-}
-
-func (executor *mcpSessionExecutor) connection(sessionID int64) (*mcpSessionConnection, error) {
-	executor.mu.Lock()
-	defer executor.mu.Unlock()
-	if executor.closed {
-		return nil, errMCPServiceStopped
-	}
-	connection := executor.conns[sessionID]
-	if connection == nil {
-		connection = &mcpSessionConnection{}
-		executor.conns[sessionID] = connection
-	}
-	return connection, nil
-}
-
-func (executor *mcpSessionExecutor) ensureConnected(parent context.Context, sessionID int64, connection *mcpSessionConnection, timeout time.Duration) error {
-	if mcpConnectionAlive(connection.client) {
-		return nil
-	}
-	executor.closeConnectionLocked(connection)
-	if executor.opener == nil {
-		return errors.New("SSH session service is unavailable")
-	}
-	ctx, cancel := context.WithTimeout(parent, timeout)
-	defer cancel()
-	client, cleanup, err := executor.opener.openAIAgentConnection(ctx, sessionID)
-	if err != nil {
-		return fmt.Errorf("open MCP SSH connection for session %d: %w", sessionID, err)
-	}
-	connection.client, connection.cleanup = client, cleanup
-	return nil
 }
 
 func (executor *mcpSessionExecutor) run(parent context.Context, sessionID int64, connection *mcpSessionConnection, command string, timeout time.Duration, maxBytes int) (model.MCPCommandResult, error) {
@@ -171,36 +161,27 @@ func (executor *mcpSessionExecutor) run(parent context.Context, sessionID int64,
 	return result, fmt.Errorf("execute MCP command: %w", runErr)
 }
 
-func (executor *mcpSessionExecutor) closeConnectionLocked(connection *mcpSessionConnection) {
-	if connection.client != nil {
-		if err := connection.client.Close(); err != nil {
-			executor.logger.Warn("close MCP SSH connection failed", "error", err)
-		}
-	}
-	if connection.cleanup != nil {
-		connection.cleanup()
-	}
-	connection.client, connection.cleanup = nil, nil
+func (executor *mcpSessionExecutor) Close() error {
+	executor.closeOnce.Do(func() { executor.closeErr = executor.close() })
+	return executor.closeErr
 }
 
-func (executor *mcpSessionExecutor) Close() error {
+func (executor *mcpSessionExecutor) close() error {
 	executor.mu.Lock()
+	if executor.closed {
+		executor.mu.Unlock()
+		return nil
+	}
 	executor.closed = true
 	connections := executor.conns
 	executor.conns = make(map[int64]*mcpSessionConnection)
 	executor.mu.Unlock()
+	executor.stopOnce.Do(func() { close(executor.stop) })
+	executor.background.Wait()
 	var errs []error
 	for _, connection := range connections {
 		connection.mu.Lock()
-		if connection.client != nil {
-			if err := connection.client.Close(); err != nil {
-				errs = append(errs, err)
-			}
-		}
-		if connection.cleanup != nil {
-			connection.cleanup()
-		}
-		connection.client, connection.cleanup = nil, nil
+		errs = append(errs, connection.cleanupConnection())
 		connection.mu.Unlock()
 	}
 	return errors.Join(errs...)

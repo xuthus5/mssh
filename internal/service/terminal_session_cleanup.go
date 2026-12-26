@@ -10,6 +10,11 @@ type terminalRegistration struct {
 	pty                terminalIO
 }
 
+type terminalSessionOpenState struct {
+	generation uint64
+	active     int
+}
+
 // CloseForSessions closes active SSH terminals owned by the given sessions.
 //
 //wails:ignore
@@ -53,11 +58,17 @@ func (t *TerminalService) beginSessionDeletion(sessionIDs []int64) {
 		t.blockedSessions = make(map[int64]int)
 	}
 	if t.sessionOpenGenerations == nil {
-		t.sessionOpenGenerations = make(map[int64]uint64)
+		t.sessionOpenGenerations = make(map[int64]*terminalSessionOpenState)
 	}
 	for sessionID := range wanted {
 		t.blockedSessions[sessionID]++
-		t.sessionOpenGenerations[sessionID]++
+		t.terminalOpenGeneration++
+		state := t.sessionOpenGenerations[sessionID]
+		if state == nil {
+			state = &terminalSessionOpenState{}
+			t.sessionOpenGenerations[sessionID] = state
+		}
+		state.generation = t.terminalOpenGeneration
 	}
 	t.mu.Unlock()
 }
@@ -72,6 +83,9 @@ func (t *TerminalService) endSessionDeletion(sessionIDs []int64) {
 	for sessionID := range wanted {
 		if t.blockedSessions[sessionID] <= 1 {
 			delete(t.blockedSessions, sessionID)
+			if state := t.sessionOpenGenerations[sessionID]; state != nil && state.active == 0 {
+				delete(t.sessionOpenGenerations, sessionID)
+			}
 			continue
 		}
 		t.blockedSessions[sessionID]--
@@ -84,7 +98,31 @@ func (t *TerminalService) beginSessionOpen(sessionID int64) (uint64, error) {
 	if t.blockedSessions[sessionID] > 0 {
 		return 0, fmt.Errorf("session deletion in progress for session %d", sessionID)
 	}
-	return t.sessionOpenGenerations[sessionID], nil
+	if t.sessionOpenGenerations == nil {
+		t.sessionOpenGenerations = make(map[int64]*terminalSessionOpenState)
+	}
+	state := t.sessionOpenGenerations[sessionID]
+	if state == nil {
+		state = &terminalSessionOpenState{generation: t.terminalOpenGeneration}
+		t.sessionOpenGenerations[sessionID] = state
+	}
+	state.active++
+	return state.generation, nil
+}
+
+func (t *TerminalService) finishSessionOpen(sessionID int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	state := t.sessionOpenGenerations[sessionID]
+	if state == nil {
+		return
+	}
+	if state.active > 0 {
+		state.active--
+	}
+	if state.active == 0 && t.blockedSessions[sessionID] == 0 {
+		delete(t.sessionOpenGenerations, sessionID)
+	}
 }
 
 func (t *TerminalService) updatePendingSessionOwnerLocked(terminalID string, sessionID int64, retain bool) {

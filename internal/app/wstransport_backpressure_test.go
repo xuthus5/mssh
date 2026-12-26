@@ -119,3 +119,83 @@ func TestWailsWSTransportEventPressureKeepsRPCAlive(t *testing.T) {
 	assert.Equal(t, "after-events", message["id"])
 	assert.Equal(t, "pong", message["data"])
 }
+
+func TestWSEventBufferEnforcesQueueAndByteBudgets(t *testing.T) {
+	buffer := newWSEventBuffer()
+	buffer.controlLimit = 2
+	buffer.controlByteLimit = 6
+	for _, payload := range [][]byte{[]byte("aa"), []byte("bb")} {
+		require.True(t, buffer.push(payload, wsEventControl))
+	}
+	assert.False(t, buffer.push([]byte("cc"), wsEventControl))
+	assert.True(t, buffer.overflows())
+
+	buffer = newWSEventBuffer()
+	buffer.controlLimit = 10
+	buffer.controlByteLimit = 5
+	require.True(t, buffer.push([]byte("abc"), wsEventControl))
+	assert.False(t, buffer.push([]byte("def"), wsEventControl))
+
+	buffer = newWSEventBuffer()
+	buffer.outputLimit = 2
+	for range 2 {
+		require.True(t, buffer.push([]byte("out"), wsEventOutput))
+	}
+	assert.False(t, buffer.push([]byte("out"), wsEventOutput))
+	payload, ok := buffer.pop()
+	require.True(t, ok)
+	assert.Equal(t, []byte("out"), payload)
+	require.True(t, buffer.push([]byte("out"), wsEventOutput))
+
+	buffer.close()
+	payload, ok = buffer.pop()
+	assert.False(t, ok)
+	assert.Nil(t, payload)
+}
+
+func TestWailsWSClientClosesWhenEventQueueOverflows(t *testing.T) {
+	client := newWailsWSClient(nil)
+	client.events.mu.Lock()
+	client.events.controlLimit = 1
+	client.events.mu.Unlock()
+	require.True(t, client.enqueueControlEvent([]byte("first")))
+	assert.False(t, client.enqueueControlEvent([]byte("overflow")))
+	select {
+	case <-client.done:
+	default:
+		t.Fatal("event queue overflow did not close the client")
+	}
+	assert.False(t, client.enqueueControlEvent([]byte("after-close")))
+}
+
+func TestWailsWSTransportQueueOverflowDisconnectsSlowClient(t *testing.T) {
+	transport, url := startTestWSTransport(t, func(context.Context, *application.RuntimeRequest) (any, error) {
+		return "pong", nil
+	})
+	conn := dialWSTransport(t, url)
+	waitClientCount(t, transport, 1)
+
+	transport.mu.RLock()
+	var client *wailsWSClient
+	for _, current := range transport.clients {
+		client = current
+	}
+	transport.mu.RUnlock()
+	require.NotNil(t, client)
+	client.events.mu.Lock()
+	client.events.controlLimit = 0
+	client.events.mu.Unlock()
+
+	transport.DispatchWailsEvent(&application.CustomEvent{Name: "session:state", Data: map[string]any{"index": 0}})
+
+	select {
+	case <-client.done:
+	case <-time.After(time.Second):
+		t.Fatal("slow client was not closed after event queue overflow")
+	}
+	readCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, _, readErr := conn.Read(readCtx)
+	assert.Error(t, readErr)
+	require.Eventually(t, func() bool { return transport.clientCount() == 0 }, 3*time.Second, 10*time.Millisecond)
+}

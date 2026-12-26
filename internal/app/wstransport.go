@@ -25,6 +25,7 @@ type wailsWSClient struct {
 	events  *wsEventBuffer
 	done    chan struct{}
 	once    sync.Once
+	abort   sync.Once
 	inbound chan []byte
 }
 
@@ -55,6 +56,15 @@ func (c *wailsWSClient) close() {
 	})
 }
 
+func (c *wailsWSClient) abortConnection() {
+	c.abort.Do(func() {
+		c.close()
+		if c.conn != nil {
+			_ = c.conn.CloseNow()
+		}
+	})
+}
+
 func (c *wailsWSClient) enqueueRPC(payload []byte) bool {
 	select {
 	case <-c.done:
@@ -70,11 +80,21 @@ func (c *wailsWSClient) enqueueRPC(payload []byte) bool {
 }
 
 func (c *wailsWSClient) enqueueControlEvent(payload []byte) bool {
-	return c.events.push(payload, wsEventControl)
+	return c.enqueueEvent(payload, wsEventControl)
 }
 
 func (c *wailsWSClient) enqueueOutputEvent(payload []byte) bool {
-	return c.events.push(payload, wsEventOutput)
+	return c.enqueueEvent(payload, wsEventOutput)
+}
+
+func (c *wailsWSClient) enqueueEvent(payload []byte, priority wsEventPriority) bool {
+	if c.events.push(payload, priority) {
+		return true
+	}
+	if c.events.overflows() {
+		c.abortConnection()
+	}
+	return false
 }
 
 func (c *wailsWSClient) writeLoop(ctx context.Context) {
@@ -147,6 +167,9 @@ type UnifiedIPCTransport struct {
 	runtimeCall      runtimeCallFn
 	mu               sync.RWMutex
 	clients          map[*websocket.Conn]*wailsWSClient
+	clientsWG        sync.WaitGroup
+	serveDone        chan struct{}
+	stopping         bool
 	terminalInput    func(string, string) (int, error)
 	stopOnce         sync.Once
 	stopErr          error
@@ -210,8 +233,14 @@ func (t *wailsWSTransport) Start(ctx context.Context, messageProcessor *applicat
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 	}
+	serveDone := make(chan struct{})
+	server := t.server
+	t.mu.Lock()
+	t.serveDone = serveDone
+	t.mu.Unlock()
 	go func() {
-		if serveErr := t.server.Serve(listener); serveErr != nil && serveErr != http.ErrServerClosed && t.logger != nil {
+		defer close(serveDone)
+		if serveErr := server.Serve(listener); serveErr != nil && serveErr != http.ErrServerClosed && t.logger != nil {
 			t.logger.Warn("ws transport server stopped", "error", serveErr)
 		}
 	}()
@@ -230,53 +259,4 @@ func (t *wailsWSTransport) Start(ctx context.Context, messageProcessor *applicat
 // hard-coded to 404 outside server mode).
 func (t *wailsWSTransport) JSClient() []byte {
 	return []byte(fmt.Sprintf("window.__wailsWSURL = %q;\n", t.wsURL))
-}
-
-func (t *wailsWSTransport) Stop() error {
-	t.stopOnce.Do(func() {
-		t.mu.RLock()
-		clients := make([]*wailsWSClient, 0, len(t.clients))
-		for _, client := range t.clients {
-			clients = append(clients, client)
-		}
-		t.mu.RUnlock()
-		for _, client := range clients {
-			client.close()
-			if client.conn != nil {
-				_ = client.conn.CloseNow()
-			}
-		}
-		if t.server != nil {
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), wsShutdownTimeout)
-			t.stopErr = t.server.Shutdown(shutdownCtx)
-			cancel()
-		}
-	})
-	return t.stopErr
-}
-
-func (t *wailsWSTransport) addClient(client *wailsWSClient) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.clients[client.conn] = client
-	if t.logger != nil {
-		t.logger.Info("ws transport client connected", "clients", len(t.clients))
-	}
-}
-
-func (t *wailsWSTransport) removeClient(client *wailsWSClient) {
-	t.mu.Lock()
-	delete(t.clients, client.conn)
-	client.close()
-	t.mu.Unlock()
-	if t.logger != nil {
-		t.logger.Info("ws transport client disconnected", "clients", len(t.clients))
-	}
-}
-
-// clientCount returns the number of connected frontends (test helper).
-func (t *wailsWSTransport) clientCount() int {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return len(t.clients)
 }

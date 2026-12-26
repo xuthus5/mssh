@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"strings"
@@ -65,17 +63,16 @@ func (s *AIService) runLocalCLIAgent(ctx context.Context, task model.AIAgentTask
 		return "", err
 	}
 	bridge := &aiAgentMCPBridge{service: s, taskCtx: ctx, task: task, execution: execution, connection: connection, security: settings.Security, token: token, sequence: task.StepCount}
-	server, listener, err := startAIAgentMCPServer(bridge)
+	server, err := startAIAgentMCPServer(bridge)
 	if err != nil {
 		return "", err
 	}
 	defer func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = server.Shutdown(shutdownCtx)
-		_ = listener.Close()
+		if shutdownErr := server.stop(); shutdownErr != nil {
+			s.logger.Warn("stop AI agent MCP server failed", "taskID", task.ID, "error", shutdownErr)
+		}
 	}()
-	mcpURL := "http://" + listener.Addr().String() + "/mcp"
+	mcpURL := server.url()
 	taskPrompt, err := buildAIAgentPrompt(task, aiAgentHistoryFromSteps(task.Steps))
 	if err != nil {
 		return "", err
@@ -141,7 +138,9 @@ type aiAgentCLIProcess struct {
 }
 
 func runAIAgentCLIProcess(ctx context.Context, process aiAgentCLIProcess) (output string, resultErr error) {
-	command, lifecycle, err := commandWithContext(ctx, process.command)
+	processCtx, cancelProcess := context.WithCancel(ctx)
+	defer cancelProcess()
+	command, lifecycle, err := commandWithContext(processCtx, process.command)
 	if err != nil {
 		return "", err
 	}
@@ -160,27 +159,41 @@ func runAIAgentCLIProcess(ctx context.Context, process aiAgentCLIProcess) (outpu
 		return "", fmt.Errorf("start AI agent CLI: %w", err)
 	}
 	if err = lifecycle.Started(command); err != nil {
-		return "", stopAIAgentCLIProcessAfterStartFailure(command, err)
+		return "", errors.Join(err, stopAIAgentCLIProcessAfterStartFailure(command))
 	}
 	collector := newAIAgentBoundedBuffer(process.maxOutputBytes)
-	var scanErr error
+	var readErr error
 	if own, ok := process.adapter.(aiAgentOwnMCPAdapter); ok && own.ManagesOwnMCP() {
 		// The CLI's stdout is its final answer, not an event stream, so it is
 		// collected verbatim instead of being scanned for JSON events.
-		if _, scanErr = io.Copy(collector, stdout); scanErr != nil {
-			scanErr = fmt.Errorf("read AI agent CLI stdout: %w", scanErr)
+		if _, readErr = io.Copy(collector, stdout); readErr != nil {
+			readErr = fmt.Errorf("read AI agent CLI stdout: %w", readErr)
 		}
 	} else {
-		scanErr = scanAIAgentCLIEvents(io.TeeReader(stdout, collector), process.adapter, process.maxOutputBytes)
+		readErr = scanAIAgentCLIEvents(io.TeeReader(stdout, collector), process.adapter, process.maxOutputBytes)
+	}
+	if readErr != nil {
+		cancelProcess()
+		cancelErr := expectAIAgentProcessExit(lifecycle.Cancel(command))
+		waitErr := expectAIAgentProcessExit(command.Wait())
+		return "", errors.Join(readErr, cancelErr, waitErr)
 	}
 	waitErr := command.Wait()
-	if scanErr != nil {
-		return "", scanErr
-	}
 	if waitErr != nil {
 		return "", fmt.Errorf("AI agent CLI exited: %w: %s", waitErr, stderr.String())
 	}
 	return strings.TrimSpace(collector.String()), nil
+}
+
+func expectAIAgentProcessExit(err error) error {
+	if err == nil || errors.Is(err, os.ErrProcessDone) || errors.Is(err, exec.ErrWaitDelay) {
+		return nil
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return nil
+	}
+	return err
 }
 
 func commandWithContext(ctx context.Context, command *exec.Cmd) (*exec.Cmd, aiAgentProcessLifecycle, error) {
@@ -196,7 +209,7 @@ func commandWithContext(ctx context.Context, command *exec.Cmd) (*exec.Cmd, aiAg
 	return contextCommand, lifecycle, nil
 }
 
-func stopAIAgentCLIProcessAfterStartFailure(command *exec.Cmd, startErr error) error {
+func stopAIAgentCLIProcessAfterStartFailure(command *exec.Cmd) error {
 	killErr := command.Process.Kill()
 	if errors.Is(killErr, os.ErrProcessDone) {
 		killErr = nil
@@ -207,7 +220,6 @@ func stopAIAgentCLIProcessAfterStartFailure(command *exec.Cmd, startErr error) e
 		waitErr = nil
 	}
 	return errors.Join(
-		fmt.Errorf("bind AI agent CLI process lifecycle: %w", startErr),
 		killErr,
 		waitErr,
 	)
@@ -244,18 +256,4 @@ func randomAIAgentToken() (string, error) {
 		return "", fmt.Errorf("generate AI agent MCP token: %w", err)
 	}
 	return hex.EncodeToString(value), nil
-}
-
-func startAIAgentMCPServer(bridge *aiAgentMCPBridge) (*http.Server, net.Listener, error) {
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return nil, nil, fmt.Errorf("listen for AI agent MCP: %w", err)
-	}
-	server := &http.Server{Handler: http.HandlerFunc(bridge.serveHTTP), ReadHeaderTimeout: 5 * time.Second}
-	go func() {
-		if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			bridge.service.logger.Error("AI agent MCP server failed", "taskID", bridge.task.ID, "error", serveErr)
-		}
-	}()
-	return server, listener, nil
 }

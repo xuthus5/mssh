@@ -37,13 +37,20 @@ func (t *wailsWSTransport) handleWebSocket(rw http.ResponseWriter, req *http.Req
 	}
 	conn.SetReadLimit(wsMaxMessageBytes)
 	client := newWailsWSClient(conn)
-	t.addClient(client)
-	defer t.removeClient(client)
+	if !t.addClient(client) {
+		_ = conn.CloseNow()
+		return
+	}
+	defer t.finishClient(client)
 	ctx, cancel := context.WithCancel(req.Context())
-	defer cancel()
-	go client.writeLoop(ctx)
 	var dispatchWG sync.WaitGroup
 	var rpcWG sync.WaitGroup
+	var writeWG sync.WaitGroup
+	writeWG.Add(1)
+	go func() {
+		defer writeWG.Done()
+		client.writeLoop(ctx)
+	}()
 	dispatchWG.Add(1)
 	go t.dispatchInbound(ctx, client, &rpcWG, &dispatchWG)
 	t.readInbound(ctx, client)
@@ -52,6 +59,7 @@ func (t *wailsWSTransport) handleWebSocket(rw http.ResponseWriter, req *http.Req
 	_ = conn.CloseNow()
 	dispatchWG.Wait()
 	rpcWG.Wait()
+	writeWG.Wait()
 }
 
 func (t *wailsWSTransport) dispatchInbound(ctx context.Context, client *wailsWSClient, rpcWG, dispatchWG *sync.WaitGroup) {

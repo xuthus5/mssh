@@ -11,10 +11,11 @@ func (s *SessionService) beginSessionDeletion(sessionIDs []int64) func() {
 	if s.deletions == nil {
 		s.deletions = make(map[int64]sessionDeletionState)
 	}
+	s.deletionEpoch++
 	for sessionID := range wanted {
 		state := s.deletions[sessionID]
 		state.active++
-		state.generation++
+		state.generation = s.deletionEpoch
 		s.deletions[sessionID] = state
 	}
 	cancels := s.cancelConnectAttemptsForSessionsLocked(wanted)
@@ -31,9 +32,14 @@ func (s *SessionService) endSessionDeletion(wanted map[int64]struct{}) {
 	defer s.mu.Unlock()
 	for sessionID := range wanted {
 		state, exists := s.deletions[sessionID]
-		if !exists || state.active <= 1 {
-			if exists {
-				state.active = 0
+		if !exists {
+			continue
+		}
+		if state.active <= 1 {
+			state.active = 0
+			if state.pending == 0 {
+				delete(s.deletions, sessionID)
+			} else {
 				s.deletions[sessionID] = state
 			}
 			continue
@@ -45,6 +51,21 @@ func (s *SessionService) endSessionDeletion(wanted map[int64]struct{}) {
 
 func (s *SessionService) sessionDeletionGenerationLocked(sessionID int64) uint64 {
 	return s.deletions[sessionID].generation
+}
+
+func (s *SessionService) finishSessionConnectPendingLocked(sessionID int64) {
+	state, ok := s.deletions[sessionID]
+	if !ok {
+		return
+	}
+	if state.pending > 0 {
+		state.pending--
+	}
+	if state.pending == 0 && state.active == 0 {
+		delete(s.deletions, sessionID)
+		return
+	}
+	s.deletions[sessionID] = state
 }
 
 func (s *SessionService) sessionRuntimeErrorLocked(sessionID int64, generation uint64) error {

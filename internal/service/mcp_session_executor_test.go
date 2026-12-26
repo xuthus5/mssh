@@ -218,6 +218,9 @@ func TestMCPSessionExecutorHandlesOpenFailureAndMissingOpener(t *testing.T) {
 	executor := newMCPSessionExecutor(opener, slog.Default())
 	_, err := executor.Execute(context.Background(), 1, "echo", time.Second, 1024)
 	assert.ErrorContains(t, err, "open MCP SSH connection")
+	executor.mu.Lock()
+	assert.Empty(t, executor.conns)
+	executor.mu.Unlock()
 
 	missing := newMCPSessionExecutor(nil, nil)
 	_, err = missing.Execute(context.Background(), 1, "echo", time.Second, 1024)
@@ -287,4 +290,99 @@ func TestMCPSessionExecutorHelpersAndOutputCollector(t *testing.T) {
 	assert.Equal(t, 6, written)
 	assert.Equal(t, "abcd", collector.stdout.String())
 	assert.True(t, collector.truncated)
+}
+
+func TestMCPSessionExecutorEvictsIdleConnectionAgainstCapacity(t *testing.T) {
+	executor := newMCPSessionExecutor(nil, slog.Default())
+	executor.maxConnections = 2
+	executor.reaperInterval = 0
+	now := time.Now()
+	var mu sync.Mutex
+	cleaned := make([]int64, 0)
+	recordCleanup := func(id int64) func() {
+		return func() {
+			mu.Lock()
+			cleaned = append(cleaned, id)
+			mu.Unlock()
+		}
+	}
+	executor.conns[1] = &mcpSessionConnection{lastUsed: now.Add(-2 * time.Minute), cleanup: recordCleanup(1)}
+	executor.conns[2] = &mcpSessionConnection{lastUsed: now.Add(-time.Minute), cleanup: recordCleanup(2)}
+
+	connection, err := executor.connection(3)
+	require.NoError(t, err)
+	require.NotNil(t, connection)
+	mu.Lock()
+	assert.Equal(t, []int64{1}, cleaned)
+	mu.Unlock()
+	assert.NotContains(t, executor.conns, int64(1))
+	assert.Contains(t, executor.conns, int64(2))
+	assert.Contains(t, executor.conns, int64(3))
+	assert.Equal(t, 2, executor.maxConnections)
+
+	executor.mu.Lock()
+	executor.conns[1] = &mcpSessionConnection{lastUsed: now, cleanup: recordCleanup(1)}
+	executor.conns[1].refs = 1
+	executor.conns[2].refs = 1
+	connection.refs = 1
+	executor.mu.Unlock()
+	_, err = executor.connection(4)
+	assert.ErrorContains(t, err, "cache is full")
+	require.NoError(t, executor.Close())
+}
+
+func TestMCPSessionExecutorPrunesIdleAndOverflowConnections(t *testing.T) {
+	executor := newMCPSessionExecutor(nil, slog.Default())
+	executor.maxConnections = 2
+	executor.idleTTL = time.Minute
+	executor.reaperInterval = 0
+	now := time.Now()
+	var mu sync.Mutex
+	cleaned := make([]int64, 0)
+	cleanup := func(id int64) func() {
+		return func() {
+			mu.Lock()
+			cleaned = append(cleaned, id)
+			mu.Unlock()
+		}
+	}
+	executor.conns[1] = &mcpSessionConnection{lastUsed: now.Add(-2 * time.Minute), cleanup: cleanup(1)}
+	executor.conns[2] = &mcpSessionConnection{lastUsed: now.Add(-2 * time.Minute), refs: 1, cleanup: cleanup(2)}
+	executor.conns[3] = &mcpSessionConnection{lastUsed: now, cleanup: cleanup(3)}
+	executor.maxConnections = 1
+
+	executor.pruneIdleConnections(now)
+
+	mu.Lock()
+	assert.Equal(t, []int64{1, 3}, cleaned)
+	mu.Unlock()
+	assert.NotContains(t, executor.conns, int64(1))
+	assert.Contains(t, executor.conns, int64(2))
+	assert.NotContains(t, executor.conns, int64(3))
+	require.NoError(t, executor.Close())
+	executor.pruneIdleConnections(now)
+	assert.NoError(t, executor.Close())
+}
+
+func TestMCPSessionExecutorReaperStopsOnClose(t *testing.T) {
+	executor := newMCPSessionExecutor(nil, slog.Default())
+	executor.idleTTL = 5 * time.Millisecond
+	executor.reaperInterval = 5 * time.Millisecond
+	connection, err := executor.connection(1)
+	require.NoError(t, err)
+	var cleanupCount sync.WaitGroup
+	cleanupCount.Add(1)
+	connection.mu.Lock()
+	connection.cleanup = func() { cleanupCount.Done() }
+	connection.mu.Unlock()
+	executor.releaseConnection(1, connection, true)
+
+	require.Eventually(t, func() bool {
+		executor.mu.Lock()
+		defer executor.mu.Unlock()
+		return len(executor.conns) == 0
+	}, time.Second, 10*time.Millisecond)
+	cleanupCount.Wait()
+	require.NoError(t, executor.Close())
+	require.NoError(t, executor.Close())
 }

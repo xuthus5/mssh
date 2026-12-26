@@ -11,9 +11,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/xuthus5/mssh/internal/model"
+	"github.com/xuthus5/mssh/internal/service/testutil"
 )
 
 func TestAIAgentBoundedBufferAndContextReader(t *testing.T) {
@@ -165,6 +169,10 @@ func TestAIAgentCLIProcessHelper(t *testing.T) {
 	case "invalid":
 		_, _ = fmt.Println("bad")
 		os.Exit(0)
+	case "invalid-hang":
+		_, _ = fmt.Println("bad")
+		time.Sleep(time.Minute)
+		os.Exit(0)
 	case "exit":
 		_, _ = fmt.Println(`{"type":"assistant"}`)
 		_, _ = fmt.Fprint(os.Stderr, "failed")
@@ -211,4 +219,35 @@ func TestAIAgentCLICommandConfiguration(t *testing.T) {
 	assert.ErrorContains(t, err, "find Claude Code CLI")
 	_, err = (openCodeAIAgentAdapter{}).Command(workDir, "url", "token", "prompt")
 	assert.ErrorContains(t, err, "find OpenCode CLI")
+}
+
+func TestRunAIAgentCLIProcessTerminatesAfterInvalidEvent(t *testing.T) {
+	testBinary, err := os.Executable()
+	require.NoError(t, err)
+	command := exec.Command(testBinary, "-test.run=^TestAIAgentCLIProcessHelper$")
+	command.Env = append(os.Environ(), "MSSH_AGENT_CLI_PROCESS_MODE=invalid-hang")
+	started := time.Now()
+	_, err = runAIAgentCLIProcess(context.Background(), aiAgentCLIProcess{
+		command: command, adapter: claudeAIAgentAdapter{}, maxOutputBytes: 256,
+	})
+	require.ErrorContains(t, err, "decode Claude Code event")
+	assert.Less(t, time.Since(started), 3*time.Second)
+}
+
+func TestAIAgentMCPServerStopWaitsAndIsIdempotent(t *testing.T) {
+	service := &AIService{logger: testutil.NewTestLogger()}
+	bridge := &aiAgentMCPBridge{service: service, task: model.AIAgentTask{ID: 42}, security: defaultAISettings().Security, token: "secret"}
+	server, err := startAIAgentMCPServer(bridge)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(server.url(), "http://127.0.0.1:"))
+
+	require.NoError(t, server.stop())
+	select {
+	case <-server.done:
+	default:
+		t.Fatal("AI agent MCP Serve goroutine still running after stop returned")
+	}
+	require.NoError(t, server.stop())
+	assert.NoError(t, (*aiAgentMCPServer)(nil).stop())
+	assert.NoError(t, (&aiAgentMCPServer{}).stop())
 }

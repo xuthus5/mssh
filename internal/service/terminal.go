@@ -28,7 +28,8 @@ type TerminalService struct {
 	sessionIDs                     map[string]int64
 	pendingSessionIDs              map[string]int64
 	blockedSessions                map[int64]int
-	sessionOpenGenerations         map[int64]uint64
+	sessionOpenGenerations         map[int64]*terminalSessionOpenState
+	terminalOpenGeneration         uint64
 	attached                       map[string]bool
 	pendingOutput                  map[string][]byte
 	pendingExpiries                map[string]*pendingOutputExpiry
@@ -106,7 +107,7 @@ func NewTerminalService(sessionSvc *SessionService, eventBus EventBus, maxSize i
 		sessionIDs:             make(map[string]int64),
 		pendingSessionIDs:      make(map[string]int64),
 		blockedSessions:        make(map[int64]int),
-		sessionOpenGenerations: make(map[int64]uint64),
+		sessionOpenGenerations: make(map[int64]*terminalSessionOpenState),
 		attached:               make(map[string]bool),
 		pendingOutput:          make(map[string][]byte),
 		pendingExpiries:        make(map[string]*pendingOutputExpiry),
@@ -148,6 +149,7 @@ func (t *TerminalService) Open(ctx context.Context, sessionID int64, cols, rows 
 	if err != nil {
 		return "", err
 	}
+	defer t.finishSessionOpen(sessionID)
 	outcome := "failed"
 	defer func() {
 		recordAudit(t.sessionSvc.db, t.logger, model.AuditEvent{Action: "connect", TargetType: "session", TargetID: fmt.Sprint(sessionID), SessionID: &sessionID, Summary: "SSH 连接", Outcome: outcome})
@@ -276,7 +278,8 @@ func (t *TerminalService) validateTerminalRegistrationLocked(registration termin
 	if t.blockedSessions[registration.sessionID] > 0 {
 		return fmt.Errorf("session deletion in progress for session %d", registration.sessionID)
 	}
-	if t.sessionOpenGenerations[registration.sessionID] != registration.generation {
+	state := t.sessionOpenGenerations[registration.sessionID]
+	if state == nil || state.generation != registration.generation {
 		return fmt.Errorf("session changed during terminal open for session %d", registration.sessionID)
 	}
 	return nil

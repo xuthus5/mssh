@@ -22,6 +22,9 @@ type mcpHTTPServer struct {
 	token    string
 	ctx      context.Context
 	cancel   context.CancelFunc
+	done     chan struct{}
+	stopOnce sync.Once
+	stopErr  error
 }
 
 const mcpServerShutdownTimeout = 2 * time.Second
@@ -34,10 +37,11 @@ func startMCPHTTPServer(service *MCPService, settings model.MCPServerSettings, t
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	server := &mcpHTTPServer{
-		service: service, settings: settings, listener: listener, token: token, ctx: ctx, cancel: cancel,
+		service: service, settings: settings, listener: listener, token: token, ctx: ctx, cancel: cancel, done: make(chan struct{}),
 	}
 	server.http = &http.Server{Handler: http.HandlerFunc(server.serveHTTP), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
+		defer close(server.done)
 		if serveErr := server.http.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			logger.Error("MCP HTTP server failed", "error", serveErr)
 			service.recordError(serveErr)
@@ -76,13 +80,26 @@ func (server *mcpHTTPServer) stop() error {
 	if server == nil {
 		return nil
 	}
-	server.cancel()
-	ctx, cancel := context.WithTimeout(context.Background(), mcpServerShutdownTimeout)
-	defer cancel()
-	shutdownErr := server.http.Shutdown(ctx)
-	closeErr := server.listener.Close()
-	if errors.Is(closeErr, net.ErrClosed) {
-		closeErr = nil
-	}
-	return errors.Join(shutdownErr, closeErr)
+	server.stopOnce.Do(func() {
+		if server.cancel != nil {
+			server.cancel()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), mcpServerShutdownTimeout)
+		defer cancel()
+		var shutdownErr, closeErr error
+		if server.http != nil {
+			shutdownErr = server.http.Shutdown(ctx)
+		}
+		if server.listener != nil {
+			closeErr = server.listener.Close()
+		}
+		if errors.Is(closeErr, net.ErrClosed) {
+			closeErr = nil
+		}
+		if server.done != nil {
+			<-server.done
+		}
+		server.stopErr = errors.Join(shutdownErr, closeErr)
+	})
+	return server.stopErr
 }

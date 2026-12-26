@@ -39,6 +39,7 @@ type managedConn struct {
 
 type sessionDeletionState struct {
 	active     int
+	pending    int
 	generation uint64
 }
 
@@ -48,25 +49,26 @@ type PasswordVerifier interface {
 }
 
 type SessionService struct {
-	db           *sql.DB
-	mu           sync.RWMutex
-	closeMu      sync.Mutex
-	conns        map[string]*managedConn
-	attempts     map[string]*connectAttempt
-	deletions    map[int64]sessionDeletionState
-	connectWG    sync.WaitGroup
-	lifecycle    serviceOperationGate
-	closing      bool
-	shuttingDown bool
-	eventBus     EventBus
-	keepAlive    int
-	dataDir      string
-	crypto       KeyCrypto
-	logger       *slog.Logger
-	passwords    PasswordVerifier
-	tunnels      SessionTunnelStopper
-	transfers    SessionTransferCanceller
-	terminals    SessionTerminalCloser
+	db            *sql.DB
+	mu            sync.RWMutex
+	closeMu       sync.Mutex
+	conns         map[string]*managedConn
+	attempts      map[string]*connectAttempt
+	deletions     map[int64]sessionDeletionState
+	deletionEpoch uint64
+	connectWG     sync.WaitGroup
+	lifecycle     serviceOperationGate
+	closing       bool
+	shuttingDown  bool
+	eventBus      EventBus
+	keepAlive     int
+	dataDir       string
+	crypto        KeyCrypto
+	logger        *slog.Logger
+	passwords     PasswordVerifier
+	tunnels       SessionTunnelStopper
+	transfers     SessionTransferCanceller
+	terminals     SessionTerminalCloser
 }
 
 type connectAttempt struct {

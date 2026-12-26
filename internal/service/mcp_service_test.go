@@ -271,3 +271,27 @@ func reserveMCPPort(t *testing.T) int {
 	require.NoError(t, listener.Close())
 	return port
 }
+
+func TestMCPHTTPServerStopWaitsForServeGoroutineAndIsIdempotent(t *testing.T) {
+	service := NewMCPService(testutil.NewTestDB(t), newMCPTestKeychain(), nil, nil, newMockEventBus(), testutil.NewTestLogger())
+	t.Cleanup(service.Shutdown)
+	require.NoError(t, service.Initialize())
+	settings := model.DefaultMCPServerSettings()
+	settings.Port = reserveMCPPort(t)
+	server, err := startMCPHTTPServer(service, settings, "secret", testutil.NewTestLogger())
+	require.NoError(t, err)
+	require.NotNil(t, server.done)
+
+	require.NoError(t, server.stop())
+	select {
+	case <-server.done:
+	default:
+		t.Fatal("Serve goroutine still running after stop returned")
+	}
+	stoppedAt := server.done
+	require.NoError(t, server.stop())
+	assert.Equal(t, stoppedAt, server.done)
+
+	partial := &mcpHTTPServer{}
+	assert.NoError(t, partial.stop())
+}
